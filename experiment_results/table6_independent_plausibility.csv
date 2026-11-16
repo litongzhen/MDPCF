@@ -1,0 +1,31 @@
+﻿Dataset,Method,1-NN mean ↓,IF inlier ↑
+Adult,MDPCE,0.144,0.893
+Adult,DiCE-Random,0.091,0.974
+Adult,DiCoFlex,0.047,0.999
+Adult,CCHVAE,0.027,1.000
+Adult,ReVISE,0.072,0.985
+Adult,Wachter,0.060,0.960
+Bank,MDPCE,0.113,0.517
+Bank,DiCE-Random,0.071,0.742
+Bank,DiCoFlex,0.052,0.976
+Bank,CCHVAE,0.045,0.925
+Bank,ReVISE,0.059,0.840
+Bank,Wachter,0.134,0.450
+Default,MDPCE,0.114,0.492
+Default,DiCE-Random,0.064,0.453
+Default,DiCoFlex,0.034,0.993
+Default,CCHVAE,0.032,0.888
+Default,ReVISE,0.050,0.720
+Default,Wachter,0.060,0.080
+GMC,MDPCE,0.101,0.301
+GMC,DiCE-Random,0.098,0.022
+GMC,DiCoFlex,0.007,0.450
+GMC,CCHVAE,0.009,0.198
+GMC,ReVISE,0.014,0.344
+GMC,Wachter,0.051,0.000
+Lending Club,MDPCE,0.061,0.746
+Lending Club,DiCE-Random,0.109,0.255
+Lending Club,DiCoFlex,0.031,0.901
+Lending Club,CCHVAE,0.023,0.810
+Lending Club,ReVISE,0.033,0.749
+Lending Club,Wachter,0.025,0.210
