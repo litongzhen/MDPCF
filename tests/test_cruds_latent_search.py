@@ -52,13 +52,13 @@ def test_trajectory_snapshot_uses_lof_dpp_within_each_snapshot():
             "cfs": pd.DataFrame({"x": [1.0, 9.0]}),
             "latents": torch.tensor([[1.0], [9.0]]),
             "decoded": torch.tensor([[1.0], [9.0]]),
-            "target_probs": np.array([0.9, 0.8]),
+            "target_probs": np.array([0.8, 0.8]),
             "lof_scores": np.array([10.0, 1.0]),
         }
     ]
 
     selected, diagnostics = select_trajectory_quality_candidate_set(
-        snapshots, info, pd.Series({"x": 0.0}), total_CFs=1
+        snapshots, info, pd.Series({"x": 5.0}), total_CFs=1
     )
 
     assert selected["step"] == 500

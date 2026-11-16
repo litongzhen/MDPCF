@@ -14,7 +14,11 @@ from utils_train import preprocess, TabularDataset, get_name_form_args, get_blac
 
 from mdpcf.csvae.model import BBMLPCLF
 from mdpcf.latent_utils import get_input_generate, recover_data, split_num_cat_target
-from mdpcf.sample import select_source_indices
+from mdpcf.sample import (
+    attach_categorical_value_orders,
+    encode_raw_features_for_black_box,
+    select_source_indices,
+)
 import numpy as np
 import pandas as pd
 import os
@@ -22,7 +26,7 @@ from torch.utils.data import DataLoader
 
 warnings.filterwarnings("ignore")
 from raiutils.exceptions import UserConfigValidationException
-from baselines.carla_compat import TrainTestCsvCatalog
+from baselines.carla_compat import TrainTestCsvCatalog, fit_encoding_map
 from baselines.carla_postprocess import project_encoded_categories
 from carla.data.catalog import CsvCatalog, OnlineCatalog
 from carla import MLModelCatalog
@@ -33,12 +37,19 @@ import yaml
 
 
 class ProbabilityModel(torch.nn.Module):
-    def __init__(self, model):
+    def __init__(self, model, encoding_map, encoding_bias, bb_min, bb_max):
         super().__init__()
         self.model = model
+        self.encoding_map = encoding_map
+        self.encoding_bias = encoding_bias
+        self.bb_min = bb_min
+        self.bb_max = bb_max
 
     def forward(self, x):
-        return torch.softmax(self.model(x), dim=1)
+        z = torch.clamp(
+            x @ self.encoding_map + self.encoding_bias, self.bb_min, self.bb_max
+        )
+        return torch.softmax(self.model(z), dim=1)
 
 
 # Custom black-box models need to inherit from
@@ -75,15 +86,53 @@ class MyOwnModel(MLModel):
         loaded_black_box_clf.load_state_dict(torch.load(model_filename, map_location=device))
 
         self._mymodel = loaded_black_box_clf
-        self._probability_model = ProbabilityModel(loaded_black_box_clf)
         self._mymodel.eval()
-        self._probability_model.eval()
         self.info = info
         self.device = device
 
         input_cols = list(data.df.columns)
         input_cols.remove(info["target_col"])
         self.input_cols = input_cols
+
+        # CARLA's catalog one-hot order can differ from the black-box training
+        # encoding (observed on Default/GMC/Lending).  Learn the exact linear map
+        # from catalog features to black-box features on the test split, so the
+        # recourse search optimizes against the classifier used by evaluation.
+        bb_encoded = preprocess(
+            data_dir,
+            task_type=info["task_type"],
+            cat_encoding="one-hot",
+            num_encoding="minmax",
+        )[0]
+        encoded_bb = bb_encoded[1]
+        encoding_map, encoding_bias = fit_encoding_map(
+            data, data_dir, info, input_cols
+        )
+        self.encoding_map = torch.tensor(
+            encoding_map,
+            dtype=torch.float32,
+            device=device,
+        )
+        self.encoding_bias = torch.tensor(
+            encoding_bias,
+            dtype=torch.float32,
+            device=device,
+        )
+        self.bb_min = torch.tensor(
+            bb_encoded[0].min(axis=0), dtype=torch.float32, device=device
+        )
+        self.bb_max = torch.tensor(
+            bb_encoded[0].max(axis=0), dtype=torch.float32, device=device
+        )
+
+        self._probability_model = ProbabilityModel(
+            loaded_black_box_clf,
+            self.encoding_map,
+            self.encoding_bias,
+            self.bb_min,
+            self.bb_max,
+        )
+        self._probability_model.eval()
 
     # List of the feature order the ml model was trained on
     @property
@@ -116,7 +165,10 @@ class MyOwnModel(MLModel):
         else:
             x = x.float().to(self.device)
 
-        probs = torch.softmax(self._mymodel(x), dim=1)
+        z = torch.clamp(
+            x @ self.encoding_map + self.encoding_bias, self.bb_min, self.bb_max
+        )
+        probs = torch.softmax(self._mymodel(z), dim=1)
 
         if return_tensor:
             return probs
@@ -151,6 +203,7 @@ def main(args):
     num_inverse = generation_inputs["num_inverse"]
     cat_inverse = generation_inputs["cat_inverse"]
     y = generation_inputs["y"]
+    attach_categorical_value_orders(info, cat_inverse)
 
     num_cols = [info["column_names"][x] for x in info["num_col_idx"]]
     cat_cols = [info["column_names"][x] for x in info["cat_col_idx"]]
@@ -262,12 +315,19 @@ def main(args):
     column_names = info["column_names"].copy()
     target_col = info["target_col"]
     column_names.remove(target_col)
-    test_preds = np.argmax(
-        model.predict_proba(test_df_encoded.drop(target_col, axis=1)), axis=1
+    test_tensor_input = torch.tensor(
+        X_num_cat_ohe[1], dtype=torch.float32, device=args.device
     )
+    with torch.no_grad():
+        test_probs = torch.softmax(model._mymodel(test_tensor_input), dim=1).cpu().numpy()
+        test_preds = np.argmax(test_probs, axis=1)
+
     source_start = int(getattr(args, "source_start", 0))
     indices_negative_class = select_source_indices(
-        test_preds, target_class_index, num_samples, source_start
+        test_preds,
+        target_class_index=target_class_index,
+        num_samples=num_samples,
+        source_start=source_start,
     )
     factuals = test_df_encoded.iloc[indices_negative_class]
 
@@ -333,10 +393,15 @@ def main(args):
         print("No valid Wachter counterfactuals generated for current settings.")
         syn_df = pd.DataFrame(columns=cols + ["target_prob"])
     else:
-        target_probs_final = model.predict_proba(counterfactuals_enc_found)[
-            :, target_class_index
-        ]
         counterfactuals_found = dataset.inverse_transform(counterfactuals_enc_found)
+        aligned_encoded = encode_raw_features_for_black_box(counterfactuals_found, info)
+        with torch.no_grad():
+            aligned_tensor = torch.tensor(
+                aligned_encoded, dtype=torch.float32, device=args.device
+            )
+            target_probs_final = torch.softmax(
+                model._mymodel(aligned_tensor), dim=1
+            )[:, target_class_index].cpu().numpy()
         counterfactuals_found["target_prob"] = target_probs_final
         counterfactuals_found["id"] = list(counterfactuals_enc_found.index)
         syn_df = counterfactuals_found[cols + ["target_prob"]]
@@ -359,13 +424,7 @@ def main(args):
 
 
 if __name__ == "__main__":
+    from utils import get_args, prepare_runtime_args
 
-    parser = argparse.ArgumentParser(description="Generation DiCE")
-
-    args = parser.parse_args()
-
-    # check cuda
-    if args.gpu != -1 and torch.cuda.is_available():
-        args.device = f"cuda:{args.gpu}"
-    else:
-        args.device = "cpu"
+    args = prepare_runtime_args(get_args())
+    main(args)

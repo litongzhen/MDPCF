@@ -29,17 +29,22 @@ import numpy as np
 import pandas as pd
 import os
 from sklearn.mixture import GaussianMixture
-from sklearn.neighbors import LocalOutlierFactor
+from sklearn.neighbors import LocalOutlierFactor, NearestNeighbors
 
 warnings.filterwarnings("ignore")
 
 
 def select_source_indices(
-    test_predictions,
-    target_class_index,
-    num_samples,
+    test_predictions=None,
+    target_class_index=1,
+    num_samples=-1,
     source_start=0,
+    test_preds=None,
 ):
+    if test_predictions is None:
+        test_predictions = test_preds
+    if test_predictions is None:
+        raise ValueError("test_predictions or test_preds must be provided")
     if source_start < 0:
         raise ValueError("source_start must be non-negative")
 
@@ -175,6 +180,23 @@ def get_categorical_value_order(info, col_name):
     ))
 
 
+def _categorical_lookup_key(value):
+    """Normalize a raw categorical value so CSV dtypes and decoded domains agree.
+
+    The preprocessed datasets round-trip categorical columns through different
+    containers (pandas object columns of strings, numpy int64, numpy float64),
+    so ``1``, ``1.0`` and ``"1"`` must map to the same one-hot position.
+    """
+    text = str(value).strip()
+    try:
+        number = float(text)
+    except (TypeError, ValueError):
+        return text
+    if number.is_integer():
+        return str(int(number))
+    return text
+
+
 def encode_raw_features_for_black_box(df, info):
     encoded_parts = []
 
@@ -191,10 +213,17 @@ def encode_raw_features_for_black_box(df, info):
         domain = get_categorical_value_order(info, col_name)
         values = df[col_name].to_numpy()
         one_hot = np.zeros((len(df), len(domain)), dtype=np.float32)
-        domain_index = {value: idx for idx, value in enumerate(domain)}
+        domain_index = {
+            _categorical_lookup_key(value): idx for idx, value in enumerate(domain)
+        }
         for row_idx, value in enumerate(values):
-            if value in domain_index:
-                one_hot[row_idx, domain_index[value]] = 1.0
+            key = _categorical_lookup_key(value)
+            if key not in domain_index:
+                raise ValueError(
+                    f"Unrecognized categorical value {value!r} for column "
+                    f"'{col_name}'; known values are {domain!r}."
+                )
+            one_hot[row_idx, domain_index[key]] = 1.0
         encoded_parts.append(one_hot)
 
     return np.concatenate(encoded_parts, axis=1).astype(np.float32)
@@ -394,6 +423,29 @@ def _dpp_subset_score(distance_matrix, selected):
     return float(np.linalg.det(kernel))
 
 
+def _dpp_log_det_score(distance_matrix, selected, quality_scores=None, eps=1e-5):
+    """Compute Quality-Diversity DPP score: log det(S_selected) + 2 * sum(log_q_selected).
+
+    This mathematically balances diversity (volume of subspace spanned by candidates)
+    with individual candidate quality (proximity, confidence, plausibility).
+    """
+    if len(selected) <= 1:
+        base_log_det = 0.0
+    else:
+        sub_dist = distance_matrix[np.ix_(selected, selected)]
+        similarity = 1.0 / (1.0 + sub_dist)
+        kernel = similarity + eps * np.eye(len(selected))
+        sign, log_det = np.linalg.slogdet(kernel)
+        base_log_det = float(log_det) if sign > 0 else -100.0
+
+    if quality_scores is not None:
+        quality_scores_arr = np.asarray(quality_scores, dtype=float)
+        quality_term = 2.0 * float(np.sum(quality_scores_arr[selected]))
+        return base_log_det + quality_term
+
+    return base_log_det
+
+
 def fit_encoded_lof_selector(train_encoded, n_neighbors=20):
     train_encoded = np.asarray(train_encoded, dtype=float)
     if train_encoded.shape[0] < 2:
@@ -411,6 +463,40 @@ def score_raw_candidates_with_lof(cfs, info, lof_model):
         return None
     encoded = encode_raw_features_for_black_box(cfs, info)
     return -lof_model.score_samples(encoded)
+
+
+def fit_encoded_knn_selector(train_encoded, train_labels, target_class_index, k=5):
+    """Fit a class-conditional k-NN reference set in the encoded feature space."""
+    train_encoded = np.asarray(train_encoded, dtype=float)
+    labels = np.asarray(train_labels)
+    if labels.ndim > 1:
+        labels = labels.argmax(axis=1)
+    mask = labels.reshape(-1) == int(target_class_index)
+    reference = train_encoded[mask] if mask.any() else train_encoded
+    if reference.shape[0] < 1:
+        return None
+    n_neighbors = max(1, min(int(k), reference.shape[0]))
+    return NearestNeighbors(
+        n_neighbors=n_neighbors, metric="manhattan", n_jobs=-1
+    ).fit(reference)
+
+
+def score_raw_candidates_with_knn(cfs, info, knn_model):
+    if knn_model is None or len(cfs) == 0:
+        return None
+    encoded = encode_raw_features_for_black_box(cfs, info)
+    distances, _ = knn_model.kneighbors(encoded)
+    return distances.mean(axis=1) / max(encoded.shape[1], 1)
+
+
+def score_raw_candidates_with_hybrid(
+    cfs, info, lof_model, knn_model, knn_weight=0.25
+):
+    lof_scores = score_raw_candidates_with_lof(cfs, info, lof_model)
+    knn_scores = score_raw_candidates_with_knn(cfs, info, knn_model)
+    if lof_scores is None or knn_scores is None:
+        return None
+    return _normalize_selection_penalty(lof_scores) + float(knn_weight) * _normalize_selection_penalty(knn_scores)
 
 
 def _normalize_selection_penalty(scores):
@@ -472,6 +558,10 @@ def select_diverse_counterfactual_subset(
     total_CFs,
     selection_metric="mixed_distance",
     candidate_plausibility_scores=None,
+    original_row=None,
+    proximity_weight=0.5,
+    confidence_weight=0.5,
+    plausibility_weight=0.5,
 ):
     if len(cfs) <= total_CFs:
         return (
@@ -481,16 +571,12 @@ def select_diverse_counterfactual_subset(
         )
 
     target_probs = np.asarray(target_probs, dtype=float)
-    plausibility_penalty = None
-    if candidate_plausibility_scores is not None:
-        plausibility_penalty = _normalize_selection_penalty(
-            candidate_plausibility_scores
-        )
     feature_names = _selection_feature_names(info, cfs)
     idx_name_mapping = {int(key): value for key, value in info["idx_name_mapping"].items()}
     num_cols = {idx_name_mapping[idx] for idx in info.get("num_col_idx", [])}
     cat_cols = {idx_name_mapping[idx] for idx in info.get("cat_col_idx", [])}
 
+    # Precompute pairwise distances between candidates
     distance_matrix = np.zeros((len(cfs), len(cfs)), dtype=float)
     cat_distance_matrix = np.zeros((len(cfs), len(cfs)), dtype=float)
     for left_idx in range(len(cfs)):
@@ -511,69 +597,116 @@ def select_diverse_counterfactual_subset(
             cat_distance_matrix[left_idx, right_idx] = cat_distance
             cat_distance_matrix[right_idx, left_idx] = cat_distance
 
-    if selection_metric.startswith("lof_") and plausibility_penalty is not None:
-        selected = [
-            min(
-                range(len(cfs)),
-                key=lambda idx: (
-                    float(plausibility_penalty[idx]),
-                    -float(target_probs[idx]),
-                ),
+    # Precompute source instance proximity if available to reward small perturbations
+    prox_to_origin = np.zeros(len(cfs), dtype=float)
+    if original_row is not None:
+        for idx in range(len(cfs)):
+            prox_to_origin[idx] = _selection_mixed_distance(
+                cfs.iloc[idx],
+                original_row,
+                feature_names,
+                num_cols,
+                cat_cols,
+                info,
             )
-        ]
-    else:
-        selected = [int(np.argmax(target_probs))]
+
+    # Candidate quality score: favors high target confidence and low edit proximity to source
+    norm_probs = np.clip(target_probs, 0.0, 1.0)
+    norm_prox = (
+        _normalize_selection_penalty(prox_to_origin)
+        if original_row is not None
+        else np.zeros(len(cfs))
+    )
+    log_q = confidence_weight * norm_probs - proximity_weight * norm_prox
+
+    if selection_metric.startswith(("lof_", "knn_", "hybrid_", "plaus_")) and candidate_plausibility_scores is not None:
+        norm_plaus = _normalize_selection_penalty(candidate_plausibility_scores)
+        log_q = log_q - plausibility_weight * norm_plaus
+
+    if selection_metric == "random":
+        rng = np.random.default_rng(0)
+        chosen = np.sort(
+            rng.choice(len(cfs), size=min(int(total_CFs), len(cfs)), replace=False)
+        )
+        selected_cfs = cfs.iloc[chosen].reset_index(drop=True)
+        selected_latents = latents.iloc[chosen].reset_index(drop=True)
+        selected_probs = np.asarray(target_probs)[chosen]
+        return selected_cfs, selected_latents, selected_probs
+
+    # First candidate: select highest quality candidate
+    selected = [int(np.argmax(log_q))]
     remaining = set(range(len(cfs))) - set(selected)
 
     while len(selected) < total_CFs and remaining:
         if selection_metric == "target_prob":
             best_idx = max(remaining, key=lambda idx: target_probs[idx])
-        elif selection_metric == "dpp":
+        elif selection_metric in {"dpp", "quality_diversity"}:
+            # Quality-Diversity DPP: submodular maximization of log det(kernel)
             best_idx = max(
                 remaining,
-                key=lambda idx: (
-                    _dpp_subset_score(distance_matrix, selected + [idx]),
-                    target_probs[idx],
+                key=lambda idx: _dpp_log_det_score(
+                    distance_matrix, selected + [idx], quality_scores=log_q
                 ),
             )
-        elif selection_metric == "lof_dpp" and plausibility_penalty is not None:
+        elif selection_metric == "lof_dpp":
+            # Balanced Quality-Diversity DPP with plausibility penalty incorporated into quality
             best_idx = max(
                 remaining,
-                key=lambda idx: (
-                    -float(np.mean(plausibility_penalty[selected + [idx]])),
-                    _dpp_subset_score(distance_matrix, selected + [idx]),
-                    float(distance_matrix[idx, selected].min()),
-                    target_probs[idx],
+                key=lambda idx: _dpp_log_det_score(
+                    distance_matrix, selected + [idx], quality_scores=log_q
                 ),
             )
-        elif selection_metric == "lof_distance" and plausibility_penalty is not None:
+        elif selection_metric == "knn_dpp":
+            # Quality-Diversity DPP with a class-conditional k-NN quality penalty
+            best_idx = max(
+                remaining,
+                key=lambda idx: _dpp_log_det_score(
+                    distance_matrix, selected + [idx], quality_scores=log_q
+                ),
+            )
+        elif selection_metric == "hybrid_dpp":
+            # Quality-Diversity DPP with LOF + class-conditional k-NN quality penalty
+            best_idx = max(
+                remaining,
+                key=lambda idx: _dpp_log_det_score(
+                    distance_matrix, selected + [idx], quality_scores=log_q
+                ),
+            )
+        elif selection_metric == "plaus_dpp":
+            # Quality-Diversity DPP with an externally supplied plausibility score
+            best_idx = max(
+                remaining,
+                key=lambda idx: _dpp_log_det_score(
+                    distance_matrix, selected + [idx], quality_scores=log_q
+                ),
+            )
+        elif selection_metric == "lof_distance":
             best_idx = max(
                 remaining,
                 key=lambda idx: (
-                    -float(np.mean(plausibility_penalty[selected + [idx]])),
-                    float(distance_matrix[idx, selected].min()),
-                    float(distance_matrix[idx, selected].mean()),
-                    target_probs[idx],
+                    float(distance_matrix[idx, selected].min())
+                    + 0.3 * float(distance_matrix[idx, selected].mean())
+                    + 0.4 * log_q[idx]
                 ),
             )
         elif selection_metric == "category_first":
             best_idx = max(
                 remaining,
                 key=lambda idx: (
-                    float(cat_distance_matrix[idx, selected].min()),
-                    float(cat_distance_matrix[idx, selected].mean()),
-                    float(distance_matrix[idx, selected].min()),
-                    float(distance_matrix[idx, selected].mean()),
-                    target_probs[idx],
+                    float(cat_distance_matrix[idx, selected].min())
+                    + 0.5 * float(cat_distance_matrix[idx, selected].mean())
+                    + 0.3 * float(distance_matrix[idx, selected].min())
+                    + 0.2 * log_q[idx]
                 ),
             )
         else:
+            # Default "mixed_distance": MaxMin dispersion with quality bonus
             best_idx = max(
                 remaining,
                 key=lambda idx: (
-                    float(distance_matrix[idx, selected].min()),
-                    float(distance_matrix[idx, selected].mean()),
-                    target_probs[idx],
+                    float(distance_matrix[idx, selected].min())
+                    + 0.3 * float(distance_matrix[idx, selected].mean())
+                    + 0.4 * log_q[idx]
                 ),
             )
         selected.append(int(best_idx))
@@ -614,6 +747,7 @@ def select_trajectory_quality_candidate_set(
             total_CFs,
             selection_metric="lof_dpp",
             candidate_plausibility_scores=lof_scores,
+            original_row=original_row,
         )
         positions = selected_cfs.index.to_numpy(dtype=int)
         selected_cfs = selected_cfs.reset_index(drop=True)
@@ -1780,12 +1914,44 @@ def optimize_w_counterfactuals(w0, z0, *args, **kwargs):
     return optimize_z_counterfactuals(z0, w0, *args, **kwargs)
 
 
+def sample_prior_w_counterfactuals(
+    w_prior_mu,
+    w_prior_logvar,
+    z0,
+    decoder_black_box_clf,
+    n_samples,
+    target_class_index,
+    w_shape,
+    device,
+):
+    """CRUDS-style generation: fix z, sample w from the target-class prior."""
+    tokens, w_dim = int(w_shape[0]), int(w_shape[1])
+    mu = w_prior_mu[target_class_index].to(device).reshape(1, 1, -1)
+    logvar = w_prior_logvar[target_class_index].to(device).reshape(1, 1, -1)
+    eps = torch.randn(int(n_samples), tokens, w_dim, device=device)
+    w_samples = mu + torch.exp(0.5 * logvar) * eps
+    w_flat = w_samples.reshape(int(n_samples), -1)
+
+    decoder_black_box_clf.set_fixed_z(z0)
+    with torch.no_grad():
+        decoded = decoder_black_box_clf.decode_w(w_flat)
+        logits = decoder_black_box_clf.bb_only(decoded)
+        probs = torch.softmax(logits, dim=1)
+    target_probs = probs[:, target_class_index]
+    mask = target_probs > 0.5
+    if not bool(mask.any()):
+        return None, None, 0
+    return w_flat[mask], decoded[mask], int(mask.sum())
+
+
 def main(args):
 
     dataname = args.dataname
     data_dir = f"data/{dataname}"
 
     device = args.device
+    generation_mode = getattr(args, "generation_mode", "optimize")
+    prior_samples = int(getattr(args, "prior_samples", 200))
     num_samples = args.num_samples
     source_start = getattr(args, "source_start", 0)
     save_path = args.save_path
@@ -1836,6 +2002,10 @@ def main(args):
     test_z = generation_inputs["test_z"]
     test_w = generation_inputs["test_w"]
     w_prior_mu = generation_inputs.get("w_prior_mu")
+    w_prior_logvar = generation_inputs.get("w_prior_logvar")
+    train_labels = generation_inputs.get("y")
+    if isinstance(train_labels, tuple):
+        train_labels = train_labels[0]
     info = generation_inputs["info"]
     num_inverse = generation_inputs["num_inverse"]
     cat_inverse = generation_inputs["cat_inverse"]
@@ -1973,8 +2143,17 @@ def main(args):
             "trajectory_quality_selection requires cf_selection_metric=lof_dpp"
         )
     lof_selector_model = None
-    if cf_selection_metric.startswith("lof_") or trajectory_quality_selection:
+    if cf_selection_metric.startswith(("lof_", "hybrid_")) or trajectory_quality_selection:
         lof_selector_model = fit_encoded_lof_selector(X_num_cat_ohe[0])
+
+    knn_selector_model = None
+    if cf_selection_metric.startswith(("knn_", "hybrid_")) and train_labels is not None:
+        knn_selector_model = fit_encoded_knn_selector(
+            X_num_cat_ohe[0],
+            train_labels,
+            target_class_index,
+            getattr(args, "cf_selection_knn_k", 5),
+        )
 
     print(
         {
@@ -2051,44 +2230,61 @@ def main(args):
         source_latent_args = (
             (w0, z0) if search_component == "w" else (z0, w0)
         )
-        optimization_result = optimize_counterfactuals(
-            *source_latent_args,
-            decoder_black_box_clf,
-            candidate_CFs,
-            min_iter,
-            max_iter,
-            max(proximity_weight_latent, 0.0),
-            max(proximity_weight_input, 0.0),
-            diversity_weight,
-            latent_init_radius,
-            target_class_index,
-            immutable_ref_np[indx : indx + 1],
-            torch.tensor(immutable_mask_np, dtype=torch.bool, device=device),
-            torch.tensor(monotone_increase_mask_np, dtype=torch.bool, device=device),
-            torch.tensor(monotone_decrease_mask_np, dtype=torch.bool, device=device),
-            args.proximity_input_loss,
-            continuous_indexes,
-            categorical_slices,
-            num_feature_weights,
-            args.validity_loss,
-            args.validity_margin,
-            args.diversity_loss,
-            plausibility_weight_latent,
-            args.plausibility_latent_loss,
-            plausibility_model,
-            device,
-            min_valid_to_stop=total_CFs,
-            enforce_constraints=enforce_constraints,
-            latent_init_center=(
-                resolve_latent_initialization_center(
-                    w0, target_w_prior, target_prior_init_weight
+        if generation_mode == "prior_sample":
+            if w_prior_mu is None or w_prior_logvar is None:
+                raise ValueError(
+                    "prior_sample generation requires w_prior_mu/w_prior_logvar artifacts."
                 )
-                if search_component == "w"
-                else None
-            ),
-            trajectory_quality_selection=trajectory_quality_selection,
-            trajectory_snapshot_interval=100,
-        )
+            latent_valid, decoded_valid, _ = sample_prior_w_counterfactuals(
+                w_prior_mu,
+                w_prior_logvar,
+                z0,
+                decoder_black_box_clf,
+                prior_samples,
+                target_class_index,
+                info.get("w_shape", [1, int(w_prior_mu.shape[-1])]),
+                device,
+            )
+            optimization_result = (latent_valid, decoded_valid)
+        else:
+            optimization_result = optimize_counterfactuals(
+                *source_latent_args,
+                decoder_black_box_clf,
+                candidate_CFs,
+                min_iter,
+                max_iter,
+                max(proximity_weight_latent, 0.0),
+                max(proximity_weight_input, 0.0),
+                diversity_weight,
+                latent_init_radius,
+                target_class_index,
+                immutable_ref_np[indx : indx + 1],
+                torch.tensor(immutable_mask_np, dtype=torch.bool, device=device),
+                torch.tensor(monotone_increase_mask_np, dtype=torch.bool, device=device),
+                torch.tensor(monotone_decrease_mask_np, dtype=torch.bool, device=device),
+                args.proximity_input_loss,
+                continuous_indexes,
+                categorical_slices,
+                num_feature_weights,
+                args.validity_loss,
+                args.validity_margin,
+                args.diversity_loss,
+                plausibility_weight_latent,
+                args.plausibility_latent_loss,
+                plausibility_model,
+                device,
+                min_valid_to_stop=total_CFs,
+                enforce_constraints=enforce_constraints,
+                latent_init_center=(
+                    resolve_latent_initialization_center(
+                        w0, target_w_prior, target_prior_init_weight
+                    )
+                    if search_component == "w"
+                    else None
+                ),
+                trajectory_quality_selection=trajectory_quality_selection,
+                trajectory_snapshot_interval=100,
+            )
         if trajectory_quality_selection:
             latent_valid, decoded_valid, trajectory_snapshots = optimization_result
             if trajectory_snapshots:
@@ -2227,11 +2423,35 @@ def main(args):
             cfs_latents,
             columns=[f"{latent_prefix}_{i}" for i in range(cfs_latents.shape[1])],
         )
-        candidate_lof_scores = (
-            score_raw_candidates_with_lof(cfs, info, lof_selector_model)
-            if cf_selection_metric.startswith("lof_")
-            else None
-        )
+        candidate_plausibility_scores = None
+        if cf_selection_metric.startswith("lof_"):
+            candidate_plausibility_scores = score_raw_candidates_with_lof(
+                cfs, info, lof_selector_model
+            )
+        elif cf_selection_metric.startswith("knn_"):
+            candidate_plausibility_scores = score_raw_candidates_with_knn(
+                cfs, info, knn_selector_model
+            )
+        elif cf_selection_metric.startswith("hybrid_"):
+            candidate_plausibility_scores = score_raw_candidates_with_hybrid(
+                cfs,
+                info,
+                lof_selector_model,
+                knn_selector_model,
+                getattr(args, "cf_selection_hybrid_knn_weight", 0.25),
+            )
+        if getattr(args, "save_candidate_pool", False) and len(cfs) > 0:
+            pool_dir = os.path.join(save_path, "candidate_pool")
+            os.makedirs(pool_dir, exist_ok=True)
+            pool = cfs.copy().reset_index(drop=True)
+            pool.insert(0, "id", indx)
+            pool["target_prob"] = target_probs_final
+            if candidate_plausibility_scores is not None:
+                pool["plaus_score"] = candidate_plausibility_scores
+            for latent_index in range(cfs_latents.shape[1]):
+                pool[f"z_{latent_index}"] = cfs_latents[:, latent_index]
+            pool.to_csv(os.path.join(pool_dir, f"{indx}.csv"), index=False)
+
         cfs, cfs_latents_df, target_probs_final = select_diverse_counterfactual_subset(
             cfs,
             cfs_latents_df,
@@ -2239,7 +2459,13 @@ def main(args):
             info,
             total_CFs,
             selection_metric=cf_selection_metric,
-            candidate_plausibility_scores=candidate_lof_scores,
+            candidate_plausibility_scores=candidate_plausibility_scores,
+            original_row=original_row,
+            proximity_weight=getattr(args, "cf_selection_proximity_weight", 0.5),
+            confidence_weight=getattr(args, "cf_selection_confidence_weight", 0.5),
+            plausibility_weight=getattr(
+                args, "cf_selection_plausibility_weight", 0.5
+            ),
         )
         cfs = cfs.reset_index(drop=True)
         cfs_latents = cfs_latents_df.reset_index(drop=True).to_numpy()
@@ -2399,3 +2625,10 @@ def main(args):
     print(sampling_diagnostics.to_dict(orient="records")[0])
 
     print("Saving sampled data to {}".format(save_path))
+
+
+if __name__ == "__main__":
+    from utils import get_args, prepare_runtime_args
+
+    args = prepare_runtime_args(get_args())
+    main(args)

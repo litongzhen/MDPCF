@@ -196,6 +196,14 @@ def get_input_generate(args):
                 and os.path.isfile(os.path.join(csvae_ckpt_dir, "w_prior_mu.npy"))
                 else None
             ),
+            "w_prior_logvar": (
+                torch.tensor(
+                    np.load(os.path.join(csvae_ckpt_dir, "w_prior_logvar.npy"))
+                ).float()
+                if latent_model == "csvae"
+                and os.path.isfile(os.path.join(csvae_ckpt_dir, "w_prior_logvar.npy"))
+                else None
+            ),
             "info": info,
             "num_inverse": num_inverse,
             "cat_inverse": cat_inverse,

@@ -152,7 +152,12 @@ def get_args():
     evaluate_group = parser.add_argument_group("Evaluation")
 
     general_group.add_argument(
-        "--dataname", type=str, default="adult", help="Dataset name."
+        "--data_name",
+        "--dataname",
+        dest="dataname",
+        type=str,
+        default="adult",
+        help="Dataset name.",
     )
     general_group.add_argument(
         "--mode",
@@ -317,6 +322,12 @@ def get_args():
         choices=["joint_grl", "crud_alternating"],
         default="joint_grl",
         help="Train the z adversary jointly with GRL or with CRUD-style alternating updates.",
+    )
+    csvae_group.add_argument(
+        "--z_adversary_val_mode",
+        choices=["neg_cross_entropy", "confusion", "recon_elbo"],
+        default="neg_cross_entropy",
+        help="Validation metric for CSVAE adversary: 'neg_cross_entropy' mirrors GRL encoder objective (-lambda * CE, Eq. 4), 'confusion' uses negative entropy, and 'recon_elbo' ignores adversary.",
     )
     csvae_group.add_argument(
         "--z_adversary_steps",
@@ -554,9 +565,62 @@ def get_args():
             "target_prob",
             "lof_dpp",
             "lof_distance",
+            "knn_dpp",
+            "hybrid_dpp",
+            "plaus_dpp",
+            "random",
+            "quality_diversity",
         ],
         default="mixed_distance",
         help="Criterion used to select total_CFs outputs from a larger candidate pool.",
+    )
+    sample_group.add_argument(
+        "--save_candidate_pool",
+        action="store_true",
+        help="Save the pre-selection valid candidate pool (features, target_prob, latents) for post-hoc re-selection experiments.",
+    )
+    sample_group.add_argument(
+        "--cf_selection_knn_k",
+        type=int,
+        default=5,
+        help="Number of target-class training neighbors used by the class-conditional k-NN selection penalty.",
+    )
+    sample_group.add_argument(
+        "--cf_selection_hybrid_knn_weight",
+        type=float,
+        default=0.25,
+        help="Weight of the normalized k-NN penalty added to the normalized LOF penalty in hybrid_dpp selection.",
+    )
+    sample_group.add_argument(
+        "--cf_selection_proximity_weight",
+        type=float,
+        default=0.5,
+        help="Proximity weight in quality score when selecting counterfactual subset.",
+    )
+    sample_group.add_argument(
+        "--cf_selection_plausibility_weight",
+        type=float,
+        default=0.5,
+        help="Weight of the local-density (LOF) penalty in the Quality-Diversity DPP score.",
+    )
+    sample_group.add_argument(
+        "--cf_selection_confidence_weight",
+        type=float,
+        default=0.5,
+        help="Classifier confidence weight in quality score when selecting counterfactual subset.",
+    )
+    sample_group.add_argument(
+        "--generation_mode",
+        type=str,
+        choices=["optimize", "prior_sample"],
+        default="optimize",
+        help="Counterfactual generation strategy: gradient optimization in the search latent, or CRUDS-style sampling from the target-class prior.",
+    )
+    sample_group.add_argument(
+        "--prior_samples",
+        type=int,
+        default=200,
+        help="Number of latent samples drawn from the target-class prior when --generation_mode prior_sample.",
     )
     sample_group.add_argument(
         "--trajectory_quality_selection",

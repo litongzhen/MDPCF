@@ -12,6 +12,7 @@ if PROJECT_ROOT not in sys.path:
 from utils_train import (
     get_name_form_args,
     get_optim_params_form_args,
+    preprocess,
 )
 from tabulate import tabulate
 from sklearn.preprocessing import StandardScaler
@@ -22,7 +23,7 @@ from sdmetrics.single_column import TVComplement
 from sdmetrics.reports.single_table import QualityReport, DiagnosticReport
 
 from sklearn.ensemble import IsolationForest
-from sklearn.neighbors import LocalOutlierFactor
+from sklearn.neighbors import LocalOutlierFactor, NearestNeighbors
 
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
@@ -46,10 +47,15 @@ def get_outlier_detection_model(
     else:
         model_filename = f"{data_dir}/outlier_model_eval.pkl"
 
+    clf_IF = None
     if os.path.isfile(model_filename):
-        with open(model_filename, "rb") as file:
-            clf_IF = pickle.load(file)
-    else:
+        try:
+            with open(model_filename, "rb") as file:
+                clf_IF = pickle.load(file)
+        except Exception:
+            clf_IF = None
+
+    if clf_IF is None:
         num_cols = [info["column_names"][x] for x in info["num_col_idx"]]
         cat_cols = [info["column_names"][x] for x in info["cat_col_idx"]]
 
@@ -375,6 +381,139 @@ def compute_lof_log_scale_metrics(
     }
 
 
+def compute_manifold_distance_metrics(
+    valid_cfs,
+    train_df,
+    info,
+    target_only=False,
+    k_neighbors=(1, 5),
+):
+    """Compute 1-NN and 5-NN Gower-equivalent distance to the training data manifold.
+
+    This provides an independent, un-filtered plausibility benchmark that was never
+    used during candidate generation or selection.
+    """
+    empty_metrics = {
+        "manifold_dist_1nn": np.nan,
+        "manifold_dist_5nn": np.nan,
+        "manifold_count": 0,
+    }
+    if train_df is None or valid_cfs.empty:
+        return empty_metrics
+
+    feature_names = _feature_names(info)
+    num_cols, cat_cols = _num_cat_cols(info)
+    target_col = info.get("target_col")
+
+    clean_train_df = train_df.copy()
+    if target_only and target_col in clean_train_df.columns:
+        target_val = info.get("target_class")
+        clean_train_df = clean_train_df[clean_train_df[target_col] == target_val]
+
+    if target_col in clean_train_df.columns:
+        clean_train_df = clean_train_df.drop(columns=[target_col])
+
+    missing_cols = [col for col in feature_names if col not in clean_train_df.columns]
+    if missing_cols or len(clean_train_df) < 1:
+        return empty_metrics
+
+    transformers = []
+    if num_cols:
+        transformers.append(("num", MinMaxScaler(), num_cols))
+    if cat_cols:
+        transformers.append(("cat", _make_one_hot_encoder(), cat_cols))
+
+    if not transformers:
+        return empty_metrics
+
+    preprocessor = ColumnTransformer(transformers=transformers, sparse_threshold=0)
+    X_train = preprocessor.fit_transform(clean_train_df[feature_names])
+    X_cf = preprocessor.transform(valid_cfs[feature_names])
+
+    if hasattr(X_train, "toarray"):
+        X_train = X_train.toarray()
+    if hasattr(X_cf, "toarray"):
+        X_cf = X_cf.toarray()
+
+    # Scale categorical columns by 0.5 so that L1 distance between differing categories is 0.5*(1+1)=1.0
+    n_num = len(num_cols)
+    if cat_cols:
+        X_train[:, n_num:] *= 0.5
+        X_cf[:, n_num:] *= 0.5
+
+    total_features = len(feature_names)
+    effective_k = min(max(k_neighbors), len(clean_train_df))
+    if effective_k < 1:
+        return empty_metrics
+
+    nn = NearestNeighbors(n_neighbors=effective_k, metric="manhattan", n_jobs=-1)
+    nn.fit(X_train)
+    distances, _ = nn.kneighbors(X_cf)
+    gower_distances = distances / max(total_features, 1)
+
+    dist_1nn = float(np.mean(gower_distances[:, 0])) if 1 in k_neighbors else np.nan
+    k5_idx = min(5, effective_k)
+    dist_5nn = float(np.mean(gower_distances[:, :k5_idx].mean(axis=1))) if 5 in k_neighbors else np.nan
+
+    return {
+        "manifold_dist_1nn": dist_1nn,
+        "manifold_dist_5nn": dist_5nn,
+        "manifold_count": int(len(X_cf)),
+    }
+
+
+def compute_isolation_forest_metrics(
+    valid_cfs,
+    train_df,
+    info,
+    data_dir=None,
+    target_only=False,
+):
+    """Compute independent Isolation Forest anomaly score and inlier rate.
+
+    Positive decision function scores denote normal inliers; negative scores denote outliers.
+    """
+    empty_metrics = {
+        "if_score": np.nan,
+        "if_inlier_rate": np.nan,
+        "if_count": 0,
+    }
+    if train_df is None or valid_cfs.empty:
+        return empty_metrics
+
+    feature_names = _feature_names(info)
+    target_col = info.get("target_col")
+
+    clean_train_df = train_df.copy()
+    if target_only and target_col in clean_train_df.columns:
+        target_val = info.get("target_class")
+        clean_train_df = clean_train_df[clean_train_df[target_col] == target_val]
+
+    if target_col in clean_train_df.columns:
+        clean_train_df = clean_train_df.drop(columns=[target_col])
+
+    if len(clean_train_df) < 2:
+        return empty_metrics
+
+    dataname = info.get("name", "")
+    if not data_dir:
+        data_dir = f"data/{dataname}" if dataname else "data"
+
+    clf = get_outlier_detection_model(
+        clean_train_df, data_dir, info, target_only=target_only
+    )
+
+    cfs_eval = valid_cfs[feature_names].copy()
+    scores = clf.decision_function(cfs_eval)
+    preds = clf.predict(cfs_eval)
+
+    return {
+        "if_score": float(np.mean(scores)),
+        "if_inlier_rate": float((preds == 1).mean()),
+        "if_count": int(len(scores)),
+    }
+
+
 def validate_constraints_for_evaluation(cfs, originals_by_id, info):
     valid = np.ones(len(cfs), dtype=bool)
 
@@ -631,6 +770,7 @@ def build_evaluation_summary(
     reference_latents=None,
     train_df=None,
     enforce_constraints=True,
+    data_dir=None,
 ):
     feature_names = _feature_names(info)
     num_cols, cat_cols = _num_cat_cols(info)
@@ -712,6 +852,22 @@ def build_evaluation_summary(
                     "lof_score_cf": np.nan,
                     "lof_score_original": np.nan,
                     "lof_count": 0,
+                    "manifold_dist_1nn": np.nan,
+                    "manifold_dist_5nn": np.nan,
+                    "target_manifold_dist_1nn": np.nan,
+                    "target_manifold_dist_5nn": np.nan,
+                    "isolation_forest_score": np.nan,
+                    "isolation_forest_inlier_rate": np.nan,
+                    "target_isolation_forest_score": np.nan,
+                    "target_isolation_forest_inlier_rate": np.nan,
+                    "feasible_manifold_dist_1nn": np.nan,
+                    "feasible_manifold_dist_5nn": np.nan,
+                    "feasible_target_manifold_dist_1nn": np.nan,
+                    "feasible_target_manifold_dist_5nn": np.nan,
+                    "feasible_isolation_forest_score": np.nan,
+                    "feasible_isolation_forest_inlier_rate": np.nan,
+                    "feasible_target_isolation_forest_score": np.nan,
+                    "feasible_target_isolation_forest_inlier_rate": np.nan,
                     "constraint_violation_rate": 0.0,
                     "valid_constraint_violation_rate": np.nan,
                 }
@@ -776,6 +932,31 @@ def build_evaluation_summary(
     )
     feasible_lof_metrics = compute_lof_log_scale_metrics(
         feasible_cfs, originals_by_id, train_df, info
+    )
+    manifold_metrics = compute_manifold_distance_metrics(
+        valid_cfs, train_df, info, target_only=False
+    )
+    target_manifold_metrics = compute_manifold_distance_metrics(
+        valid_cfs, train_df, info, target_only=True
+    )
+    if_metrics = compute_isolation_forest_metrics(
+        valid_cfs, train_df, info, data_dir=data_dir, target_only=False
+    )
+    target_if_metrics = compute_isolation_forest_metrics(
+        valid_cfs, train_df, info, data_dir=data_dir, target_only=True
+    )
+
+    feasible_manifold_metrics = compute_manifold_distance_metrics(
+        feasible_cfs, train_df, info, target_only=False
+    )
+    feasible_target_manifold_metrics = compute_manifold_distance_metrics(
+        feasible_cfs, train_df, info, target_only=True
+    )
+    feasible_if_metrics = compute_isolation_forest_metrics(
+        feasible_cfs, train_df, info, data_dir=data_dir, target_only=False
+    )
+    feasible_target_if_metrics = compute_isolation_forest_metrics(
+        feasible_cfs, train_df, info, data_dir=data_dir, target_only=True
     )
     valid_constraint_violation_rate = (
         float((~constraint_valid[valid_mask]).mean()) if valid_cf_count else np.nan
@@ -854,6 +1035,22 @@ def build_evaluation_summary(
                 "lof_score_cf": lof_metrics["lof_score_cf"],
                 "lof_score_original": lof_metrics["lof_score_original"],
                 "lof_count": lof_metrics["lof_count"],
+                "manifold_dist_1nn": manifold_metrics["manifold_dist_1nn"],
+                "manifold_dist_5nn": manifold_metrics["manifold_dist_5nn"],
+                "target_manifold_dist_1nn": target_manifold_metrics["manifold_dist_1nn"],
+                "target_manifold_dist_5nn": target_manifold_metrics["manifold_dist_5nn"],
+                "isolation_forest_score": if_metrics["if_score"],
+                "isolation_forest_inlier_rate": if_metrics["if_inlier_rate"],
+                "target_isolation_forest_score": target_if_metrics["if_score"],
+                "target_isolation_forest_inlier_rate": target_if_metrics["if_inlier_rate"],
+                "feasible_manifold_dist_1nn": feasible_manifold_metrics["manifold_dist_1nn"],
+                "feasible_manifold_dist_5nn": feasible_manifold_metrics["manifold_dist_5nn"],
+                "feasible_target_manifold_dist_1nn": feasible_target_manifold_metrics["manifold_dist_1nn"],
+                "feasible_target_manifold_dist_5nn": feasible_target_manifold_metrics["manifold_dist_5nn"],
+                "feasible_isolation_forest_score": feasible_if_metrics["if_score"],
+                "feasible_isolation_forest_inlier_rate": feasible_if_metrics["if_inlier_rate"],
+                "feasible_target_isolation_forest_score": feasible_target_if_metrics["if_score"],
+                "feasible_target_isolation_forest_inlier_rate": feasible_target_if_metrics["if_inlier_rate"],
                 "constraint_violation_rate": float((~constraint_valid).mean()) if generated_cf_count else 0.0,
                 "valid_constraint_violation_rate": valid_constraint_violation_rate,
             }
@@ -963,6 +1160,81 @@ def load_latent_evaluation_arrays(save_path, method, args):
     return cf_latents[latent_cols].to_numpy(), reference_latents
 
 
+def recompute_cf_target_probabilities(cfs, info, data_dir, args):
+    """Independently score counterfactuals with the frozen black box.
+
+    Evaluation must not trust the ``target_prob`` column written by each
+    baseline: CARLA/DiCE compute it with their own preprocessing, so an encoding
+    mismatch can make an invalid counterfactual look valid.  This re-encodes the
+    raw counterfactual features with the black box's training preprocessing and
+    overwrites ``target_prob`` with the frozen model's probability.  The original
+    column is kept as ``target_prob_reported`` for auditing.
+    """
+    try:
+        import glob
+
+        import torch
+
+        from mdpcf.csvae.model import BBMLPCLF
+        from mdpcf.sample import (
+            attach_categorical_value_orders,
+            encode_raw_features_for_black_box,
+        )
+    except Exception:
+        return cfs, None
+
+    hidden_dims = getattr(args, "hidden_dims", 16)
+    black_box_seed = getattr(args, "black_box_seed", getattr(args, "seed", 42))
+    run_tag = getattr(args, "run_tag", None)
+    checkpoint = None
+    if run_tag:
+        candidate = os.path.join(
+            data_dir,
+            f"black_box_mlp_hidden_{hidden_dims}_run[{run_tag}]_seed[{black_box_seed}].pkl",
+        )
+        if os.path.isfile(candidate):
+            checkpoint = candidate
+    if checkpoint is None:
+        matches = sorted(
+            glob.glob(
+                os.path.join(
+                    data_dir,
+                    f"black_box_mlp_hidden_{hidden_dims}_*seed[{black_box_seed}].pkl",
+                )
+            )
+        )
+        checkpoint = matches[0] if matches else None
+    if checkpoint is None:
+        return cfs, None
+
+    try:
+        _, _, _, _, _, cat_inverse, _ = preprocess(
+            data_dir,
+            task_type=info["task_type"],
+            inverse=True,
+            num_encoding="minmax",
+        )
+        attach_categorical_value_orders(info, cat_inverse)
+        encoded = encode_raw_features_for_black_box(cfs, info)
+        model = BBMLPCLF(encoded.shape[1])
+        model.load_state_dict(torch.load(checkpoint, map_location="cpu"))
+        model.eval()
+        with torch.no_grad():
+            probabilities = torch.softmax(
+                model(torch.tensor(encoded, dtype=torch.float32)), dim=1
+            ).numpy()
+    except Exception:
+        return cfs, None
+
+    target_index = int(
+        getattr(args, "target_class", info.get("target_class_idx", 1))
+    )
+    cfs = cfs.copy()
+    cfs["target_prob_reported"] = cfs["target_prob"].astype(float)
+    cfs["target_prob"] = probabilities[:, target_index]
+    return cfs, checkpoint
+
+
 def main(args):
     dataname = args.dataname
     method = args.method
@@ -1047,6 +1319,15 @@ def main(args):
 
     cfs = cfs[["id"] + column_names + ["target_prob"]]
 
+    cfs, independent_checkpoint = recompute_cf_target_probabilities(
+        cfs, info, data_dir, args
+    )
+    if independent_checkpoint:
+        print(
+            "[independent validity] recomputed target_prob with "
+            f"{independent_checkpoint}"
+        )
+
     original_test_samples = pd.read_csv(
         os.path.join(save_path, "original_test_samples.csv"), index_col=False
     )
@@ -1064,6 +1345,7 @@ def main(args):
         reference_latents=reference_latents,
         train_df=train_df_for_summary,
         enforce_constraints=getattr(args, "enforce_constraints", False),
+        data_dir=data_dir,
     )
     evaluation_summary.insert(0, "method", method)
     evaluation_summary.insert(0, "dataset", dataname)
@@ -1255,8 +1537,15 @@ def main(args):
     mean_df[f"Probability black box {up_arrow}"] = np.mean(
         all_correct_cfs["target_prob"]
     )
+    if "manifold_dist_1nn" in evaluation_summary.columns:
+        mean_df[f"1-NN Manifold Dist {down_arrow}"] = evaluation_summary["manifold_dist_1nn"].values[0]
+        mean_df[f"5-NN Manifold Dist {down_arrow}"] = evaluation_summary["manifold_dist_5nn"].values[0]
+        mean_df[f"Isolation Forest Score {up_arrow}"] = evaluation_summary["isolation_forest_score"].values[0]
 
-    all_correct_cfs = all_correct_cfs.drop(["id", "target_prob"], axis=1)
+    all_correct_cfs = all_correct_cfs.drop(
+        [c for c in ["id", "target_prob", "target_prob_reported"] if c in all_correct_cfs.columns],
+        axis=1,
+    )
     print(tabulate(mean_df, headers="keys", tablefmt="pretty"))
 
     mean_df.to_csv(os.path.join(save_path, "results.csv"))

@@ -203,24 +203,40 @@ def validation_objective(
     adversary_training="joint_grl",
     adversary_confusion=None,
     adversary_weight=1.0,
+    adversary_val_mode="neg_cross_entropy",
 ):
-    """Mirror the main-model objective used for checkpoint selection."""
+    """Mirror the main-model objective used for checkpoint selection.
+
+    In joint GRL training (default), the encoder minimizes:
+        L_rec + beta * KL - lambda_adv * L_CE (Eq. 4 in manuscript)
+    The sign in front of the adversarial cross-entropy loss must be negative so that
+    minimizing the validation objective rewards subspace invariance (high CE / low mutual
+    information) rather than label leakage (low CE).
+    """
     if latent_model in {"standard_vae", "cvae"}:
         return mse_loss + ce_loss + beta * kl_z_loss
+
     if adversary_training == "crud_alternating":
         if adversary_confusion is None:
             raise ValueError("CRUD alternating validation requires confusion loss.")
-        return (
-            mse_loss
-            + ce_loss
-            + adversary_weight * adversary_confusion
-            + beta * kl_z_loss
-            + beta * w_kl_multiplier * kl_w_loss
-        )
+        adversary_term = adversary_weight * adversary_confusion
+    elif adversary_val_mode == "neg_cross_entropy":
+        # Under GRL, the encoder minimizes -lambda * L_CE (Eq. 4 in paper).
+        adversary_term = -adversary_weight * y_loss
+    elif adversary_val_mode == "confusion":
+        if adversary_confusion is None:
+            raise ValueError("Confusion-based validation requires adversary_confusion.")
+        # Negative entropy: min sum p log p <=> max entropy (uniform random guessing)
+        adversary_term = adversary_weight * adversary_confusion
+    elif adversary_val_mode in {"unsupervised", "recon_elbo"}:
+        adversary_term = 0.0
+    else:
+        raise ValueError(f"Unknown adversary_val_mode: {adversary_val_mode}")
+
     return (
         mse_loss
         + ce_loss
-        + y_loss
+        + adversary_term
         + beta * kl_z_loss
         + beta * w_kl_multiplier * kl_w_loss
     )
@@ -1058,6 +1074,9 @@ def main(args):
                 adversary_training=adversary_training,
                 adversary_confusion=val_y_confusion,
                 adversary_weight=args.z_adversary_weight,
+                adversary_val_mode=getattr(
+                    args, "z_adversary_val_mode", "neg_cross_entropy"
+                ),
             ).item()
 
             scheduler.step(val_loss)
@@ -1207,21 +1226,7 @@ def main(args):
 
 
 if __name__ == "__main__":
+    from utils import get_args, prepare_runtime_args
 
-    parser = argparse.ArgumentParser(description="Conditional Variational Autoencoder")
-
-    parser.add_argument(
-        "--dataname", type=str, default="adult", help="Name of dataset."
-    )
-    parser.add_argument("--gpu", type=int, default=0, help="GPU index.")
-    parser.add_argument("--max_beta", type=float, default=1e-2, help="Initial Beta.")
-    parser.add_argument("--min_beta", type=float, default=1e-5, help="Minimum Beta.")
-    parser.add_argument("--lambd", type=float, default=0.7, help="Decay of Beta.")
-
-    args = parser.parse_args()
-
-    # check cuda
-    if args.gpu != -1 and torch.cuda.is_available():
-        args.device = "cuda:{}".format(args.gpu)
-    else:
-        args.device = "cpu"
+    args = prepare_runtime_args(get_args())
+    main(args)

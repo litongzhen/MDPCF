@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from mdpcf.csvae.main import validation_objective
@@ -14,7 +15,7 @@ def test_csvae_validation_objective_matches_training_objective():
         0.1,
     )
 
-    assert result.item() == torch.tensor(8.7).item()
+    assert result.item() == pytest.approx(-1.3)
 
 
 def test_standard_vae_validation_objective_excludes_csvae_terms():
@@ -28,7 +29,7 @@ def test_standard_vae_validation_objective_excludes_csvae_terms():
         0.1,
     )
 
-    assert result.item() == torch.tensor(3.3).item()
+    assert result.item() == pytest.approx(3.3)
 
 
 def test_csvae_validation_objective_supports_stronger_w_kl():
@@ -43,7 +44,7 @@ def test_csvae_validation_objective_supports_stronger_w_kl():
         w_kl_multiplier=5.0,
     )
 
-    assert result.item() == torch.tensor(10.3).item()
+    assert result.item() == pytest.approx(0.3)
 
 
 def test_crud_alternating_validation_uses_confusion_not_classifier_ce():

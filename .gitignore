@@ -89,6 +89,16 @@ baselines/**/*.pkl
 /HANDOFF.md
 /GENERATION_PROBE_PLAN_*.md
 
+# Local MDPI submission packages, author signatures, and Windows helpers
+/MDPI_Submission_Package/
+/Definitions/
+/figures/
+/mdpcf/csvae/ckpt_archive_before_fix/
+*.vbs
+test.py
+作者签字.png
+进度.md
+
 # LaTeX intermediates; keep source, figures, and template files
 *.aux
 *.bbl

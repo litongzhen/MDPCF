@@ -13,6 +13,7 @@ param(
     [string]$BlackBoxRunTag = "multiseed",
     [string]$ResultsRoot = "results\final_main_ablation_3000\runs",
     [string]$OutputDir = "results\final_main_ablation_3000",
+    [string]$ReuseCheckpoint = "True",
     [switch]$SmokeOnly,
     [switch]$Resume
 )
@@ -133,10 +134,11 @@ foreach ($Dataset in $Datasets) {
                 continue
             }
             $VariantArgs = Get-VariantArgs -Variant $Variant
-            Invoke-PipelineCommand -Arguments ($CommonArgs + $VariantArgs + @("--method", "csvae", "--mode", "train", "--reuse_checkpoint", "True")) -Label "train-$Dataset-$Seed-$Variant"
+            Invoke-PipelineCommand -Arguments ($CommonArgs + $VariantArgs + @("--method", "csvae", "--mode", "train", "--reuse_checkpoint", $ReuseCheckpoint)) -Label "train-$Dataset-$Seed-$Variant"
 
             $ExperimentArgs = $CommonArgs + $VariantArgs + @(
                 "--method", "mdpcf", "--save_path", $ResultsRoot,
+                "--gpu", "-1",
                 "--num_samples", "$NumSamples", "--source_start", "0", "--target_class", "$TargetClass",
                 "--total_CFs", "$TotalCFs", "--min_iter", "$MinIter", "--max_iter", "$MaxIter",
                 "--proximity_weight_input", "1.0", "--proximity_weight_latent", "0.0",
