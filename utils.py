@@ -471,6 +471,13 @@ def get_args():
         help="Strategy used to set the latent initialization radius.",
     )
     sample_group.add_argument(
+        "--latent_init_strategy",
+        type=str,
+        choices=["dispersed", "identical", "gaussian_noise", "random_unit"],
+        default="dispersed",
+        help="Direction initialization strategy around the latent center: dispersed (simplex/greedy), identical (zero offset), gaussian_noise, or random_unit.",
+    )
+    sample_group.add_argument(
         "--latent_init_radius_scale",
         type=float,
         default=1.0,

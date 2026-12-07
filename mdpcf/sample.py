@@ -1706,11 +1706,32 @@ class Decoder_Black_Box(torch.nn.Module):
         return output
 
 
-def initialize_latent_candidates(latent_center, total_cfs, radius, device):
+def initialize_latent_candidates(
+    latent_center, total_cfs, radius, device, init_strategy="dispersed"
+):
     latent_dim = latent_center.shape[-1]
-    directions = generate_equiangular_unit_vectors(total_cfs, d=latent_dim)
-    directions = torch.tensor(directions, dtype=torch.float32, device=device)
-    return (latent_center.unsqueeze(0) + radius * directions).clone().detach()
+    if init_strategy == "dispersed":
+        directions = generate_equiangular_unit_vectors(total_cfs, d=latent_dim)
+        directions = torch.tensor(directions, dtype=torch.float32, device=device)
+        return (latent_center.unsqueeze(0) + radius * directions).clone().detach()
+    elif init_strategy == "identical":
+        return latent_center.unsqueeze(0).repeat(total_cfs, 1).clone().detach()
+    elif init_strategy == "gaussian_noise":
+        noise = torch.randn(
+            (total_cfs, latent_dim), dtype=torch.float32, device=device
+        )
+        # Scale standard normal perturbation so expected L2 norm equals radius
+        scaled = noise / np.sqrt(max(latent_dim, 1))
+        return (latent_center.unsqueeze(0) + radius * scaled).clone().detach()
+    elif init_strategy == "random_unit":
+        noise = torch.randn(
+            (total_cfs, latent_dim), dtype=torch.float32, device=device
+        )
+        norms = torch.norm(noise, dim=1, keepdim=True).clamp_min(1e-12)
+        directions = noise / norms
+        return (latent_center.unsqueeze(0) + radius * directions).clone().detach()
+    else:
+        raise ValueError(f"Unknown latent_init_strategy: {init_strategy}")
 
 
 def resolve_fixed_decoder_context(
@@ -1777,6 +1798,7 @@ def optimize_z_counterfactuals(
     latent_init_center=None,
     trajectory_quality_selection=False,
     trajectory_snapshot_interval=100,
+    latent_init_strategy="dispersed",
 ):
     if search_component not in {"z", "w"}:
         raise ValueError(f"Unknown search component: {search_component}")
@@ -1784,7 +1806,11 @@ def optimize_z_counterfactuals(
     min_valid_to_stop = min_valid_to_stop or total_CFs
     candidate_center = latent_center if latent_init_center is None else latent_init_center
     latent_candidates = initialize_latent_candidates(
-        candidate_center, total_CFs, latent_init_radius, device
+        candidate_center,
+        total_CFs,
+        latent_init_radius,
+        device,
+        init_strategy=latent_init_strategy,
     )
     latent_candidates.requires_grad_(True)
     for param in decoder_black_box_clf.parameters():
@@ -1843,7 +1869,15 @@ def optimize_z_counterfactuals(
             elif diversity_loss_type == "dpp_log":
                 diversity_loss = compute_dpp_diversity(decoded, variant="log")
             else:
-                diversity_loss = -torch.pdist(latent_candidates, p=2).mean()
+                diffs = latent_candidates.unsqueeze(0) - latent_candidates.unsqueeze(1)
+                triu_mask = torch.triu(
+                    torch.ones(
+                        total_CFs, total_CFs, dtype=torch.bool, device=device
+                    ),
+                    diagonal=1,
+                )
+                sq_dists = (diffs[triu_mask] ** 2).sum(dim=-1)
+                diversity_loss = -torch.sqrt(sq_dists + 1e-12).mean()
         else:
             diversity_loss = torch.tensor(0.0, device=device)
         if plausibility_weight_latent > 0:
@@ -2284,6 +2318,9 @@ def main(args):
                 ),
                 trajectory_quality_selection=trajectory_quality_selection,
                 trajectory_snapshot_interval=100,
+                latent_init_strategy=getattr(
+                    args, "latent_init_strategy", "dispersed"
+                ),
             )
         if trajectory_quality_selection:
             latent_valid, decoded_valid, trajectory_snapshots = optimization_result

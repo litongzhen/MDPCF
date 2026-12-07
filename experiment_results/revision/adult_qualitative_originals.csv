@@ -1,0 +1,4 @@
+id,age,workclass,education,marital.status,occupation,relationship,race,sex,capital.gain,capital.loss,hours.per.week,native.country
+0,25.0, Private, 11th, Never-married, Machine-op-inspct, Own-child, Black, Male,0.0,0.0,40.0, United-States
+1,38.0, Private, HS-grad, Married-civ-spouse, Farming-fishing, Husband, White, Male,0.0,0.0,50.0, United-States
+2,18.0, ?, Some-college, Never-married, ?, Own-child, White, Female,0.0,0.0,30.0, United-States

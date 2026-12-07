@@ -65,11 +65,11 @@ function Get-TargetClass {
 function Get-DatasetGenerationArgs {
     param([string]$Dataset)
     switch ($Dataset) {
-        "adult" { return @("--candidate_CFs", "50", "--diversity_weight", "2.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.1", "--plausibility_weight_latent", "0.0") }
-        "bank" { return @("--candidate_CFs", "50", "--diversity_weight", "3.0", "--cf_selection_metric", "category_first", "--latent_init_radius_scale", "0.2", "--plausibility_weight_latent", "0.0") }
-        "default" { return @("--candidate_CFs", "50", "--diversity_weight", "2.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.2", "--plausibility_weight_latent", "0.0") }
-        "gmc" { return @("--candidate_CFs", "50", "--diversity_weight", "3.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.2", "--plausibility_weight_latent", "0.0") }
-        "lending-club" { return @("--candidate_CFs", "50", "--diversity_weight", "3.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.2", "--plausibility_weight_latent", "0.05") }
+        "adult" { return @("--candidate_CFs", "50", "--diversity_weight", "2.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.1", "--target_prior_init_weight", "0.0", "--plausibility_weight_latent", "0.0") }
+        "bank" { return @("--candidate_CFs", "50", "--diversity_weight", "3.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.2", "--target_prior_init_weight", "0.0", "--plausibility_weight_latent", "0.0") }
+        "default" { return @("--candidate_CFs", "50", "--diversity_weight", "2.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.2", "--target_prior_init_weight", "0.3", "--plausibility_weight_latent", "0.0") }
+        "gmc" { return @("--candidate_CFs", "50", "--diversity_weight", "3.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.2", "--target_prior_init_weight", "0.3", "--plausibility_weight_latent", "0.0") }
+        "lending-club" { return @("--candidate_CFs", "50", "--diversity_weight", "3.0", "--cf_selection_metric", "lof_dpp", "--latent_init_radius_scale", "0.2", "--target_prior_init_weight", "0.0", "--plausibility_weight_latent", "0.0") }
         default { throw "No final generation configuration for dataset '$Dataset'." }
     }
 }
@@ -144,7 +144,12 @@ foreach ($Dataset in $Datasets) {
                 "--proximity_weight_input", "1.0", "--proximity_weight_latent", "0.0",
                 "--proximity_input_loss", "reconstruction", "--validity_loss", "hinge",
                 "--validity_margin", "1.0", "--latent_init_radius_strategy", "auto_nn",
-                "--categorical_straight_through", "True", "--enforce_constraints", "False"
+                "--latent_init_strategy", "dispersed",
+                "--cf_selection_plausibility_weight", "4.0",
+                "--cf_selection_proximity_weight", "0.5",
+                "--cf_selection_confidence_weight", "0.5",
+                "--categorical_straight_through", "True", "--enforce_constraints", "False",
+                "--save_candidate_pool"
             ) + (Get-DatasetGenerationArgs -Dataset $Dataset)
             Invoke-PipelineCommand -Arguments ($ExperimentArgs + @("--mode", "sample")) -Label "sample-$Dataset-$Seed-$Variant"
             Invoke-PipelineCommand -Arguments ($ExperimentArgs + @("--mode", "evaluate", "--get_stats", "False", "--get_changed", "False")) -Label "evaluate-$Dataset-$Seed-$Variant"

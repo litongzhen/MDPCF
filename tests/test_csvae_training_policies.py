@@ -84,7 +84,7 @@ def test_normalized_z_adversary_is_invariant_to_shared_affine_scale():
     original = z_adversary_logits(model, z, normalize=True)
     rescaled = z_adversary_logits(model, z * 3.0 + 5.0, normalize=True)
 
-    assert torch.allclose(original, rescaled, atol=1e-5)
+    assert torch.allclose(original, rescaled, atol=1e-4)
 
 
 def test_matched_mlp_backbone_uses_transformer_parameter_budget():

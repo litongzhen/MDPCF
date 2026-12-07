@@ -1,31 +1,31 @@
-﻿Dataset,Method,1-NN mean ↓,IF inlier ↑
-Adult,MDPCE,0.144,0.893
-Adult,DiCE-Random,0.091,0.974
-Adult,DiCoFlex,0.047,0.999
-Adult,CCHVAE,0.027,1.000
-Adult,ReVISE,0.072,0.985
-Adult,Wachter,0.060,0.960
-Bank,MDPCE,0.113,0.517
-Bank,DiCE-Random,0.071,0.742
-Bank,DiCoFlex,0.052,0.976
-Bank,CCHVAE,0.045,0.925
-Bank,ReVISE,0.059,0.840
-Bank,Wachter,0.134,0.450
-Default,MDPCE,0.114,0.492
-Default,DiCE-Random,0.064,0.453
-Default,DiCoFlex,0.034,0.993
-Default,CCHVAE,0.032,0.888
-Default,ReVISE,0.050,0.720
-Default,Wachter,0.060,0.080
-GMC,MDPCE,0.101,0.301
-GMC,DiCE-Random,0.098,0.022
-GMC,DiCoFlex,0.007,0.450
-GMC,CCHVAE,0.009,0.198
-GMC,ReVISE,0.014,0.344
-GMC,Wachter,0.051,0.000
-Lending Club,MDPCE,0.061,0.746
-Lending Club,DiCE-Random,0.109,0.255
-Lending Club,DiCoFlex,0.031,0.901
-Lending Club,CCHVAE,0.023,0.810
-Lending Club,ReVISE,0.033,0.749
-Lending Club,Wachter,0.025,0.210
+﻿Dataset,Method,1-NN mean ↓,IF inlier ↑,Sparsity ↓
+Adult,MDPCE,0.144 ± 0.010,0.893 ± 0.011,0.724 ± 0.040
+Adult,DiCE-Random,0.091 ± 0.001,0.974 ± 0.002,0.135 ± 0.001
+Adult,DiCoFlex,0.047 ± 0.006,0.999 ± 0.001,0.445 ± 0.007
+Adult,CCHVAE,0.027 ± 0.005,1.000 ± 0.000,0.492 ± 0.004
+Adult,ReVISE,0.072 ± 0.006,0.985 ± 0.013,0.465 ± 0.015
+Adult,Wachter,0.060 ± 0.000,0.960 ± 0.000,0.333 ± 0.000
+Bank,MDPCE,0.113 ± 0.029,0.517 ± 0.280,0.725 ± 0.047
+Bank,DiCE-Random,0.071 ± 0.000,0.742 ± 0.008,0.098 ± 0.001
+Bank,DiCoFlex,0.052 ± 0.001,0.976 ± 0.006,0.652 ± 0.003
+Bank,CCHVAE,0.045 ± 0.003,0.925 ± 0.011,0.584 ± 0.006
+Bank,ReVISE,0.059 ± 0.010,0.840 ± 0.139,0.557 ± 0.031
+Bank,Wachter,0.134 ± 0.000,0.450 ± 0.000,0.438 ± 0.000
+Default,MDPCE,0.114 ± 0.017,0.492 ± 0.185,0.878 ± 0.031
+Default,DiCE-Random,0.064 ± 0.002,0.453 ± 0.025,0.071 ± 0.002
+Default,DiCoFlex,0.034 ± 0.001,0.993 ± 0.001,0.784 ± 0.002
+Default,CCHVAE,0.032 ± 0.002,0.888 ± 0.042,0.706 ± 0.018
+Default,ReVISE,0.050 ± 0.003,0.720 ± 0.023,0.723 ± 0.007
+Default,Wachter,0.060 ± 0.000,0.080 ± 0.000,0.609 ± 0.000
+GMC,MDPCE,0.101 ± 0.128,0.301 ± 0.521,0.957 ± 0.007
+GMC,DiCE-Random,0.098 ± 0.006,0.022 ± 0.004,0.159 ± 0.001
+GMC,DiCoFlex,0.007 ± 0.002,0.450 ± 0.062,0.892 ± 0.008
+GMC,CCHVAE,0.009 ± 0.001,0.198 ± 0.063,0.776 ± 0.011
+GMC,ReVISE,0.014 ± 0.010,0.344 ± 0.060,0.794 ± 0.017
+GMC,Wachter,0.051 ± 0.000,0.000 ± 0.000,0.651 ± 0.000
+Lending Club,MDPCE,0.061 ± 0.024,0.746 ± 0.256,0.879 ± 0.027
+Lending Club,DiCE-Random,0.109 ± 0.001,0.255 ± 0.004,0.156 ± 0.001
+Lending Club,DiCoFlex,0.031 ± 0.001,0.901 ± 0.005,0.795 ± 0.002
+Lending Club,CCHVAE,0.023 ± 0.003,0.810 ± 0.023,0.719 ± 0.001
+Lending Club,ReVISE,0.033 ± 0.001,0.749 ± 0.063,0.704 ± 0.007
+Lending Club,Wachter,0.025 ± 0.000,0.210 ± 0.000,0.600 ± 0.000

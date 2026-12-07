@@ -103,13 +103,13 @@ CUDA 环境下可将 `-Gpu -1` 改为 `-Gpu 0`。该命令仅验证流程，使�
 
 各 baseline 使用其适配器中实际定义的搜索预算；通用命令中的 `max_iter` 不一定控制每种 baseline 的内部迭代次数。`-Resume` 跳过已完成评估的项目，不表示所有 baseline 都支持生成过程中的逐源恢复。
 
-### 7. 查找输出与恢复
+### 7. 查找输出与恢复（与论文 Tables 4–8 及修订补充实验一致）
 
-- 主方法及消融的逐项输出：`results/final_main_ablation_3000/runs/`。
-- 主方法及消融汇总：`results/final_main_ablation_3000/per_seed.csv`、`mean_std.csv`。
-- baseline 逐项输出：`results/final_baselines_multiseed_3000/runs/`。
-- baseline 汇总：`results/final_baselines_multiseed_3000/all_methods.csv`。
-- 运行日志：`logs/final_main_ablation/`、`logs/final_baselines/`。
+- **主方法及消融同步入口**：`scripts/run_final_main_ablations.ps1` 已更新为与正文 Table 4 完全一致的超参数（含 `default`/`gmc` 的 `--target_prior_init_weight 0.3`、`bank` 的 `--cf_selection_metric lof_dpp`、全数据集 `--plausibility_weight_latent 0.0` 及 `--cf_selection_plausibility_weight 4.0`）。
+- **Split-A/B 留出评估与独立合理性脚本**：[scripts/heldout_lof_eval.py](file:///d:/CS%20Learning/因果推断/反事实解释/MDPCF/scripts/heldout_lof_eval.py)（负责训练半集 Split-A 选解与互斥半集 Split-B 留出 LOF 计算，已修复早期未区分 `CSVAE (MDPCE)` 与 `StdVAE` 的命名覆盖问题）、[scripts/heldout_export.py](file:///d:/CS%20Learning/因果推断/反事实解释/MDPCF/scripts/heldout_export.py) 及 [scripts/compute_all_independent_plausibility.py](file:///d:/CS%20Learning/因果推断/反事实解释/MDPCF/scripts/compute_all_independent_plausibility.py)（计算独立 Gower 1-NN 与 Isolation Forest 指标）；运行 `python scripts/sync_revision_experiment_results.py` 可从统一数据源（`results/heldout_tables_ablation/` 与 `results/heldout_tables/`）重新生成 `per_seed.csv`、`mean_std.csv`、`metric_counts.csv`、`main_ablations/*`、`heldout_lof_per_seed.csv`、`independent_plausibility_per_seed.csv`、`all_methods.csv`、`table5`–`table8` 与 `results.md`，并将修订补充实验汇总至 `experiment_results/revision/`。
+- **主方法及消融逐项输出**：`results/final_main_ablation_3000/runs/` 与 `results/ablation_pool/runs/`。
+- **baseline 逐项输出**：`results/final_baselines_multiseed_3000/runs/` 与 `results/final_baselines_train_fitted_v1/runs/`。
+- **运行日志**：`logs/final_main_ablation/`、`logs/final_baselines/`。
 
 每个结果子目录内的 `cfs.csv` 保存生成样本，`original_test_samples.csv` 保存源样本，`config.json` 记录参数，`evaluation_summary.csv` 保存评价指标。重复执行相同批量命令并保留 `-Resume` 即可继续未完成项目。更换参数时使用独立输出目录和 run tag，不要覆盖已有实验。
 

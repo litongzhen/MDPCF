@@ -1,0 +1,6 @@
+dataset,n_tokens,d_w,median_nn_radius,radius_per_sqrt_d,prior_sep_l2,sep_to_nn_ratio
+adult,12,48,0.281,0.0406,4.9783,17.7147
+bank,16,64,0.6857,0.0857,6.9871,10.1902
+default,23,92,0.0405,0.0042,16.0053,394.9321
+gmc,10,40,0.0017,0.0003,6.5663,3807.7453
+lending-club,12,48,0.2485,0.0359,9.6384,38.7889
