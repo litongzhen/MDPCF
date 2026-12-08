@@ -200,6 +200,9 @@ def main():
     REV_OUT.mkdir(parents=True, exist_ok=True)
     if REV_IN.exists():
         for csv_path in REV_IN.glob("*.csv"):
+            if csv_path.name == "heldout_significance_csva.csv":
+                # The legacy export paired rows by position instead of source ID and seed.
+                continue
             shutil.copy2(csv_path, REV_OUT / csv_path.name)
 
     # 6) Update experiment_results/results.md cleanly

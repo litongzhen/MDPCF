@@ -106,7 +106,7 @@ CUDA 环境下可将 `-Gpu -1` 改为 `-Gpu 0`。该命令仅验证流程，使�
 ### 7. 查找输出与恢复（与论文 Tables 4–8 及修订补充实验一致）
 
 - **主方法及消融同步入口**：`scripts/run_final_main_ablations.ps1` 已更新为与正文 Table 4 完全一致的超参数（含 `default`/`gmc` 的 `--target_prior_init_weight 0.3`、`bank` 的 `--cf_selection_metric lof_dpp`、全数据集 `--plausibility_weight_latent 0.0` 及 `--cf_selection_plausibility_weight 4.0`）。
-- **Split-A/B 留出评估与独立合理性脚本**：[scripts/heldout_lof_eval.py](file:///d:/CS%20Learning/因果推断/反事实解释/MDPCF/scripts/heldout_lof_eval.py)（负责训练半集 Split-A 选解与互斥半集 Split-B 留出 LOF 计算，已修复早期未区分 `CSVAE (MDPCE)` 与 `StdVAE` 的命名覆盖问题）、[scripts/heldout_export.py](file:///d:/CS%20Learning/因果推断/反事实解释/MDPCF/scripts/heldout_export.py) 及 [scripts/compute_all_independent_plausibility.py](file:///d:/CS%20Learning/因果推断/反事实解释/MDPCF/scripts/compute_all_independent_plausibility.py)（计算独立 Gower 1-NN 与 Isolation Forest 指标）；运行 `python scripts/sync_revision_experiment_results.py` 可从统一数据源（`results/heldout_tables_ablation/` 与 `results/heldout_tables/`）重新生成 `per_seed.csv`、`mean_std.csv`、`metric_counts.csv`、`main_ablations/*`、`heldout_lof_per_seed.csv`、`independent_plausibility_per_seed.csv`、`all_methods.csv`、`table5`–`table8` 与 `results.md`，并将修订补充实验汇总至 `experiment_results/revision/`。
+- **Split-A/B 留出评估与独立合理性脚本**：[heldout_lof_eval.py](../scripts/heldout_lof_eval.py) 在训练半集 A 拟合选择器，在半集 B 计算留出 LOF。[heldout_export.py](../scripts/heldout_export.py) 导出结果。[compute_all_independent_plausibility.py](../scripts/compute_all_independent_plausibility.py) 计算 Gower 1-NN 与 Isolation Forest 指标。准备好本地的 `results/heldout_tables_ablation/` 和 `results/heldout_tables/` 后，可用 `python scripts/sync_revision_experiment_results.py` 更新汇总。
 - **主方法及消融逐项输出**：`results/final_main_ablation_3000/runs/` 与 `results/ablation_pool/runs/`。
 - **baseline 逐项输出**：`results/final_baselines_multiseed_3000/runs/` 与 `results/final_baselines_train_fitted_v1/runs/`。
 - **运行日志**：`logs/final_main_ablation/`、`logs/final_baselines/`。
@@ -152,3 +152,5 @@ CUDA 环境下可将 `-Gpu -1` 改为 `-Gpu 0`。该命令仅验证流程，使�
 | `lof_log_scale` | 有效反事实的平均 LOF 分数，越低表示相对训练数据的局部密度一致性越好；字段名沿用代码，保存值不是对数变换后的 LOF。 |
 
 CSV 中的空值及阅读表中的 `--` 表示指标未定义，不表示数值为零。均值、标准差应结合 `metric_counts.csv` 阅读；标准差采用样本标准差。
+
+修订稿使用上述描述性汇总。历史版本中的配对 Wilcoxon CSV 已撤下，因为旧脚本没有按源样本 ID 和种子进行匹配。
