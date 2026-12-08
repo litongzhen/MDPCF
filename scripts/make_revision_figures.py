@@ -1,10 +1,10 @@
-"""Generate upgraded and new publication-quality figures for Entropy Major Revision.
+"""Generate manuscript Figures 1, 3, 4, and 5 from the published CSVs.
 
 Produces:
 1. figures/mdpce_pipeline.pdf      (Upgraded Fig 1: dashed frozen modules, solid trainable paths, gradient flow & loss nodes)
-2. figures/csvae_ablation.pdf      (Upgraded Fig 3: training vs recourse phase gradient flow & loss nodes)
-3. figures/latent_disentanglement_tsne.pdf  (New Fig 4: Adult z vs w t-SNE + 5-dataset probe AUC comparison)
-4. figures/diversity_proximity_tradeoff.pdf (New Fig 5: Multi-dataset Diversity vs Proximity & Held-out LOF Pareto chart)
+2. figures/csvae_ablation.pdf      (Fig 4: CSVAE structure and gradients)
+3. figures/latent_disentanglement_tsne.pdf  (Fig 5: Adult t-SNE and classifier-label probes)
+4. figures/diversity_proximity_tradeoff.pdf (Fig 3: input distance, set diversity, and held-out LOF)
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ import numpy as np
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+EXPERIMENT_RESULTS = REPO_ROOT / "experiment_results"
+REVISION_RESULTS = EXPERIMENT_RESULTS / "revision"
 FIG_DIR = REPO_ROOT / "figures"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 TMP_DIR = REPO_ROOT / "tmp"
@@ -311,14 +313,8 @@ def draw_figure3_csvae():
 # FIGURE 4: Disentanglement Probe & t-SNE (R1 #4 & R2 #4)
 # =============================================================================
 def draw_figure4_disentanglement():
-    tsne_path = REPO_ROOT / "results" / "revision_experiments" / "adult_seed42_latent_tsne.csv"
-    probe_path = REPO_ROOT / "results" / "revision_experiments" / "disentanglement_probe_per_seed.csv"
-    if not tsne_path.is_file() or not probe_path.is_file():
-        print("[SKIP] Missing probe/tsne CSVs for Figure 4")
-        return
-
-    tsne_df = pd.read_csv(tsne_path)
-    probe_df = pd.read_csv(probe_path)
+    tsne_df = pd.read_csv(REVISION_RESULTS / "adult_seed42_latent_tsne.csv")
+    probe_df = pd.read_csv(REVISION_RESULTS / "disentanglement_probe_per_seed.csv")
 
     fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.7), dpi=300, gridspec_kw={"width_ratios": [1.0, 1.0, 1.35]})
 
@@ -384,13 +380,7 @@ def draw_figure4_disentanglement():
 # FIGURE 5: Diversity vs Proximity Trade-off (R2 Suggestions)
 # =============================================================================
 def draw_figure5_tradeoff():
-    main_csv = REPO_ROOT / "experiment_results" / "table5_main_benchmark.csv"
-    sel_csv = REPO_ROOT / "results" / "revision_experiments" / "selector_ablation_summary.csv"
-    if not main_csv.is_file():
-        print("[SKIP] Missing table5_main_benchmark.csv for Figure 5")
-        return
-
-    df_m = pd.read_csv(main_csv)
+    df_m = pd.read_csv(EXPERIMENT_RESULTS / "table5_main_benchmark.csv")
     # Parse "0.394 ± 0.026" -> float
     def parse_mean(val):
         s = str(val).strip()
@@ -402,7 +392,7 @@ def draw_figure5_tradeoff():
     df_m["prox"] = df_m["Proximity ↓"].map(parse_mean)
     df_m["lof"] = df_m["LOF (held-out) ↓"].map(parse_mean)
 
-    df_sel = pd.read_csv(sel_csv) if sel_csv.is_file() else pd.DataFrame()
+    df_sel = pd.read_csv(REVISION_RESULTS / "selector_ablation_summary.csv")
 
     datasets = ["Adult", "Bank", "Default", "GMC", "Lending Club"]
     ds_keys = ["adult", "bank", "default", "gmc", "lending-club"]

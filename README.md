@@ -184,9 +184,21 @@ Run the baseline queue after the main queue has prepared the fixed classifiers.
 These are long research jobs, not quick installation tests. Final dataset-specific
 settings are defined in the runners. Small tuning probes are exploratory and are
 not substitutes for the formal three-seed results.
-The runners generate their own summaries and run configurations. Existing
-results, environment snapshots, raw datasets and pretrained checkpoints are
-not included; download/prepare the data and run the experiments locally.
+The runners generate their own summaries and run configurations. The
+[experiment results directory](experiment_results/) includes the published
+summary and per-seed CSVs. Download and prepare the datasets locally for training
+or generation. Raw datasets, run directories, and checkpoints are excluded.
+
+Generate manuscript Figures 1, 3, 4, and 5 from a fresh checkout with the
+installed plotting dependencies:
+
+```bash
+python scripts/make_revision_figures.py
+```
+
+The script reads the CSVs in `experiment_results/` and writes PDFs to
+`figures/`. Figure 2 is an initialization schematic included in the manuscript
+source package.
 
 ## Tests
 
