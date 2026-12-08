@@ -158,15 +158,15 @@ def draw_figure1_pipeline():
              C_GRAY_BG, C_GRAY_EDGE, fontsize=7.8, linestyle="--", linewidth=1.3)
 
     # Top: Frozen Source Context z0
-    draw_box(ax, 3.75, 4.15, 2.2, 0.85, "Fixed Context $z_0$\n$z_0 = \\mu_z(T(x))$\n[Stop-Gradient]",
+    draw_box(ax, 3.75, 4.15, 2.36, 0.85, "Fixed Context $z_0$\n$z_0 = \\mu_z(T(x))$\n[Stop-Gradient]",
              C_ORANGE_BG, C_ORANGE_EDGE, fontsize=7.6, linestyle="--", linewidth=1.3)
 
     # Bottom-Left: Trainable Initialized & Updated Recourse Codes w_i
-    draw_box(ax, 3.75, 2.35, 2.2, 1.15, "Dispersed Recourse\nCodes $\\{w_i\\}_{i=1}^M$\n$w_i^{(0)} = \\tilde{w}_0 + r u_i$\n(Trainable Tensor)",
-             C_BLUE_BG, C_BLUE_EDGE, fontsize=7.6, linestyle="-", linewidth=1.7)
+    draw_box(ax, 3.75, 2.35, 2.36, 1.15, "Dispersed Recourse\nCodes $\\{w_i\\}_{i=1}^M$\n$w_i^{(0)} = \\tilde{w}_0 + r u_i$\n(Trainable Tensor)",
+             C_BLUE_BG, C_BLUE_EDGE, fontsize=7.5, linestyle="-", linewidth=1.7)
 
     # Frozen Decoder D_theta
-    draw_box(ax, 6.45, 3.15, 1.95, 1.15, "Frozen Decoder\n$D_\\theta(z_0, w_i)$\n(Gumbel-Softmax\nStraight-Through)",
+    draw_box(ax, 6.48, 3.15, 1.98, 1.15, "Frozen Decoder\n$D_\\theta(z_0, w_i)$\n(Gumbel-Softmax\nStraight-Through)",
              C_PURPLE_BG, C_PURPLE_EDGE, fontsize=7.5, linestyle="--", linewidth=1.3)
 
     # Tensor Node c_tilde
@@ -178,9 +178,9 @@ def draw_figure1_pipeline():
              C_GRAY_BG, C_GRAY_EDGE, fontsize=7.6, linestyle="--", linewidth=1.3)
 
     # Loss Attachment Nodes (Yellow)
-    draw_box(ax, 3.75, 0.85, 2.25, 0.72, "$\\mathcal{L}_{\\mathrm{div}}(\\{w_i\\}) + \\lambda_p\\mathcal{L}_{\\mathrm{plaus}}$\nLatent Node Loss",
+    draw_box(ax, 3.75, 0.85, 2.36, 0.72, "$\\lambda_d\\mathcal{L}_{\\mathrm{div}}(\\{w_i\\})$\nLatent Dispersion",
              C_LOSS_BG, C_LOSS_EDGE, fontsize=7.3)
-    draw_box(ax, 6.45, 0.85, 2.15, 0.72, "$\\mathcal{L}_{\\mathrm{input}}(\\tilde{c}_i, T(x))$\nDecoded Tensor Loss",
+    draw_box(ax, 6.48, 0.85, 2.15, 0.72, "$\\lambda_x\\mathcal{L}_{\\mathrm{input}}(\\tilde{c}_i, T(x))$\nInput Proximity",
              C_LOSS_BG, C_LOSS_EDGE, fontsize=7.3)
     draw_box(ax, 8.85, 0.85, 2.05, 0.72, "$\\mathcal{L}_{\\mathrm{valid}}(B(\\tilde{c}_i), y_t)$\nLogit Node Loss",
              C_LOSS_BG, C_LOSS_EDGE, fontsize=7.3)
@@ -190,16 +190,16 @@ def draw_figure1_pipeline():
              C_GREEN_BG, C_GREEN_EDGE, fontsize=7.6)
     draw_box(ax, 12.22, 2.35, 2.95, 1.15, "Quality-Diversity DPP\n$L_{ij} = q_i \\frac{1}{1+d_{\\mathrm{mix}}} q_j$\nPenalty: $\\mathrm{LOF}_A$ (Split A)",
              C_ROSE_BG, C_ROSE_EDGE, fontsize=7.5)
-    draw_box(ax, 12.22, 0.88, 2.95, 0.75, "Final Recourse Set $S$\n$|S| \\leq K=10$ (Eval: Split B)",
+    draw_box(ax, 12.22, 0.88, 2.95, 0.75, "Final Recourse Set $S$\n$|S| \\leq K=10$",
              C_ROSE_BG, C_ROSE_EDGE, fontsize=7.6, fontweight="bold")
 
     # Forward arrows (solid black)
     draw_arrow(ax, (1.15, 3.35), (1.15, 2.90))  # x -> Enc
-    draw_arrow(ax, (2.18, 2.65), (2.63, 4.10))  # Enc -> z0
-    draw_arrow(ax, (2.18, 2.35), (2.63, 2.35))  # Enc -> w_i
-    draw_arrow(ax, (4.88, 4.05), (5.45, 3.45), linestyle="--", color="#888888")  # z0 -> Dec (frozen, no grad)
-    draw_arrow(ax, (4.88, 2.50), (5.45, 2.95))  # w_i -> Dec
-    draw_arrow(ax, (7.45, 3.40), (7.73, 3.85))  # Dec -> c_tilde
+    draw_arrow(ax, (2.18, 2.65), (2.55, 4.10))  # Enc -> z0
+    draw_arrow(ax, (2.18, 2.35), (2.55, 2.35))  # Enc -> w_i
+    draw_arrow(ax, (4.95, 4.05), (5.47, 3.45), linestyle="--", color="#888888")  # z0 -> Dec (frozen, no grad)
+    draw_arrow(ax, (4.95, 2.50), (5.47, 2.95))  # w_i -> Dec
+    draw_arrow(ax, (7.49, 3.40), (7.73, 3.85))  # Dec -> c_tilde
     draw_arrow(ax, (8.75, 3.50), (8.75, 2.85))  # c_tilde -> B
     draw_arrow(ax, (9.78, 3.95), (10.72, 3.95))  # c_tilde -> Stage 2 Filter
     draw_arrow(ax, (12.22, 3.46), (12.22, 2.95))  # Filter -> DPP
@@ -207,14 +207,15 @@ def draw_figure1_pipeline():
 
     # Tensor node -> Loss taps (solid gray/dark)
     draw_arrow(ax, (3.75, 1.75), (3.75, 1.23))  # w_i -> L_div
-    draw_arrow(ax, (8.10, 3.50), (6.75, 1.23), rad=0.14)  # c_tilde -> L_input
+    draw_arrow(ax, (7.82, 3.50), (6.78, 1.23), rad=0.0)  # c_tilde -> L_input
     draw_arrow(ax, (8.85, 1.85), (8.85, 1.23))  # B(c_tilde) -> L_valid
 
     # Backward Gradient Flow (dashed red arrows to {w_i} ONLY)
     draw_arrow(ax, (8.55, 1.23), (8.55, 1.85), color=C_GRAD, linestyle="--", linewidth=1.25)  # L_valid -> B
-    draw_arrow(ax, (7.73, 2.40), (7.40, 2.72), color=C_GRAD, linestyle="--", linewidth=1.25)  # B -> Dec
-    draw_arrow(ax, (6.20, 1.23), (6.20, 2.55), color=C_GRAD, linestyle="--", linewidth=1.25)  # L_input -> Dec
-    draw_arrow(ax, (5.45, 2.68), (4.88, 2.22), color=C_GRAD, linestyle="--", linewidth=1.45)  # Dec -> w_i
+    draw_arrow(ax, (9.02, 2.85), (9.02, 3.50), color=C_GRAD, linestyle="--", linewidth=1.25)  # B -> c_tilde
+    draw_arrow(ax, (7.01, 1.23), (8.03, 3.50), color=C_GRAD, linestyle="--", linewidth=1.25)  # L_input -> c_tilde
+    draw_arrow(ax, (7.73, 4.03), (7.49, 3.58), color=C_GRAD, linestyle="--", linewidth=1.25)  # c_tilde -> Dec
+    draw_arrow(ax, (5.47, 2.68), (4.95, 2.22), color=C_GRAD, linestyle="--", linewidth=1.45)  # Dec -> w_i
     draw_arrow(ax, (3.45, 1.23), (3.45, 1.75), color=C_GRAD, linestyle="--", linewidth=1.45)  # L_div -> w_i
 
     # Stop-grad cross mark on z0 path
@@ -246,9 +247,9 @@ def draw_figure3_csvae():
     ax.set_aspect("equal")
     ax.axis("off")
 
-    draw_box(ax, 1.05, 2.75, 1.65, 1.0, "Source $x$\nTokens $T(x)$", C_GRAY_BG, C_GRAY_EDGE, fontsize=8.0)
-    draw_box(ax, 3.45, 2.75, 2.05, 1.2, "Transformer Encoder\n$E_\\phi$ (Trainable in\nStage 0; Frozen Later)",
-             C_GRAY_BG, C_GRAY_EDGE, fontsize=7.7, linestyle="--", linewidth=1.3)
+    draw_box(ax, 0.95, 2.75, 1.55, 1.0, "Source $x$\nTokens $T(x)$", C_GRAY_BG, C_GRAY_EDGE, fontsize=8.0)
+    draw_box(ax, 3.45, 2.75, 2.38, 1.2, "Transformer Encoder\n$E_\\phi$ (Trainable in\nStage 0; Frozen Later)",
+             C_GRAY_BG, C_GRAY_EDGE, fontsize=7.5, linestyle="--", linewidth=1.3)
 
     # z branch (top)
     draw_box(ax, 6.95, 4.15, 2.85, 1.05, "$z$: Source-Context Code\n$q_\\phi(z\\mid x)$; $p(z)=\\mathcal{N}(0,I)$\n[Fixed $z_0$ at Generation]",
@@ -274,12 +275,15 @@ def draw_figure3_csvae():
             ha="center", va="center", fontsize=7.2, color="#1D4ED8", fontweight="bold")
 
     # Forward arrows
-    draw_arrow(ax, (1.90, 2.75), (2.40, 2.75))
-    draw_arrow(ax, (4.50, 3.05), (5.50, 4.15))
-    draw_arrow(ax, (4.50, 2.45), (5.50, 1.35))
+    draw_arrow(ax, (1.75, 2.75), (2.23, 2.75))
+    draw_arrow(ax, (4.67, 3.05), (5.50, 4.15))
+    draw_arrow(ax, (4.67, 2.45), (5.50, 1.35))
     draw_arrow(ax, (6.95, 4.70), (6.95, 4.95))
+    draw_arrow(ax, (6.95, 4.95), (6.95, 4.70), color=C_GRAD, linestyle="--", linewidth=1.2)
+    ax.text(7.16, 4.79, "GRL", fontsize=6.4, color=C_GRAD, fontweight="bold")
     draw_arrow(ax, (8.40, 4.15), (9.45, 3.10), linestyle="--", color="#888888")
     draw_arrow(ax, (8.40, 1.35), (9.45, 2.40))
+    ax.text(6.82, 2.28, "label $y$", ha="right", va="center", fontsize=7.0, color="#1D4ED8")
     draw_arrow(ax, (11.85, 3.05), (12.45, 3.45))
     draw_arrow(ax, (12.45, 2.95), (12.45, 2.30))
 
@@ -290,7 +294,7 @@ def draw_figure3_csvae():
 
     legend_elems = [
         Line2D([0], [0], color=C_FWD, lw=1.3, linestyle="-", marker=">", markersize=4.5, label="Forward Encoding / Decoding"),
-        Line2D([0], [0], color=C_GRAD, lw=1.4, linestyle="--", marker=">", markersize=4.5, label="Recourse Search Gradient ($\\nabla_{w_i}$)"),
+        Line2D([0], [0], color=C_GRAD, lw=1.4, linestyle="--", marker=">", markersize=4.5, label="Gradient Flow (search / GRL)"),
         FancyBboxPatch((0, 0), 1, 1, facecolor="white", edgecolor="#666666", linestyle="--", linewidth=1.2, label="Frozen at Generation"),
         FancyBboxPatch((0, 0), 1, 1, facecolor=C_BLUE_BG, edgecolor=C_BLUE_EDGE, linestyle="-", linewidth=1.5, label="Optimized Recourse Subspace"),
     ]
@@ -319,7 +323,7 @@ def draw_figure4_disentanglement():
     fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.7), dpi=300, gridspec_kw={"width_ratios": [1.0, 1.0, 1.35]})
 
     colors = {0: "#5C7CFA", 1: "#F06595"}
-    labels = {0: "Class 0 ($\\leq$50K)", 1: "Class 1 ($>$50K)"}
+    labels = {0: r"Pred. $\leq$50K", 1: r"Pred. $>$50K"}
 
     # Panel (a): z-space t-SNE
     ax = axes[0]
@@ -347,18 +351,25 @@ def draw_figure4_disentanglement():
     ax = axes[2]
     ds_order = ["adult", "bank", "default", "gmc", "lending-club"]
     ds_names = ["Adult", "Bank", "Default", "GMC", "Lending"]
-    agg = probe_df.groupby(["dataset", "space"])["lin_auc"].mean().unstack()
+    by_dataset_and_space = probe_df.groupby(["dataset", "space"])["lin_auc"]
+    means = by_dataset_and_space.mean().unstack().loc[ds_order]
+    deviations = by_dataset_and_space.std().unstack().loc[ds_order]
     x = np.arange(len(ds_order))
     width = 0.25
-    ax.bar(x - width, [agg.loc[d, "CSVAE_w"] for d in ds_order], width, label="CSVAE $w$", color="#4A74B4", alpha=0.9)
-    ax.bar(x, [agg.loc[d, "CSVAE_z"] for d in ds_order], width, label="CSVAE $z$", color="#D79B00", alpha=0.9)
-    ax.bar(x + width, [agg.loc[d, "StdVAE_z"] for d in ds_order], width, label="StdVAE $z$", color="#82B366", alpha=0.9)
-    ax.axhline(0.5, color="#888888", linestyle=":", linewidth=1.0, label="Random (0.5)")
-    ax.set_ylim(0.4, 1.08)
+    series = [
+        ("CSVAE_w", "CSVAE $w$", "#4A74B4", -width),
+        ("CSVAE_z", "CSVAE $z$", "#D79B00", 0),
+        ("StdVAE_z", "StdVAE $z$", "#82B366", width),
+    ]
+    for space, label, color, offset in series:
+        ax.bar(x + offset, means[space], width, yerr=deviations[space],
+               capsize=2, label=label, color=color)
+    ax.axhline(0.5, color="#888888", linestyle=":", linewidth=1.0, label="Chance (0.5)")
+    ax.set_ylim(0, 1.04)
     ax.set_xticks(x)
     ax.set_xticklabels(ds_names, fontsize=8.5)
     ax.set_ylabel("Linear Probe ROC-AUC", fontsize=8.5)
-    ax.set_title("(c) Class Predictability from Latents", fontsize=9.5, fontweight="bold")
+    ax.set_title("(c) Classifier Label Probes", fontsize=9.5, fontweight="bold")
     ax.legend(frameon=True, fontsize=7.2, loc="lower right", ncol=2)
     ax.grid(axis="y", alpha=0.25, linestyle="--")
 
@@ -395,7 +406,9 @@ def draw_figure5_tradeoff():
 
     datasets = ["Adult", "Bank", "Default", "GMC", "Lending Club"]
     ds_keys = ["adult", "bank", "default", "gmc", "lending-club"]
-    fig, axes = plt.subplots(1, 5, figsize=(13.5, 2.95), dpi=300, sharey=False)
+    fig, grid = plt.subplots(2, 3, figsize=(9.2, 5.1), dpi=300, sharex=True, sharey=True)
+    axes = grid.ravel()
+    axes[-1].axis("off")
 
     method_styles = {
         "MDPCE": ("o", "#C0392B", 75, "MDPCE (LOF-DPP)"),
@@ -434,15 +447,17 @@ def draw_figure5_tradeoff():
                            label=f"{method} (Single)" if idx == 0 else None, zorder=3)
 
         ax.set_title(ds_disp, fontsize=9.2, fontweight="bold")
-        ax.set_xlabel("Proximity $\\downarrow$", fontsize=8.0)
-        if idx == 0:
-            ax.set_ylabel("Diversity $\\uparrow$ (0 = Single)", fontsize=8.0)
-        ax.set_ylim(-0.04, max(0.45, sub["div"].max(skipna=True) * 1.18))
+        ax.set_xlabel("Input distance", fontsize=8.5)
+        if idx % 3 == 0:
+            ax.set_ylabel("Set diversity", fontsize=8.5)
+        ax.set_xlim(0, 0.52)
+        ax.set_ylim(-0.04, 0.48)
+        ax.axhline(0, color="#b6b6b6", lw=0.6, zorder=1)
         ax.grid(alpha=0.25, linestyle="--")
         ax.tick_params(labelsize=7.5)
 
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, -0.14), ncol=4, fontsize=7.5, frameon=True)
+    axes[-1].legend(handles, labels, loc="center", ncol=1, fontsize=8.5, frameon=False)
     plt.tight_layout()
     fig.savefig(FIG_DIR / "diversity_proximity_tradeoff.pdf", bbox_inches="tight", pad_inches=0.05)
     fig.savefig(TMP_DIR / "diversity_proximity_tradeoff.png", dpi=200, bbox_inches="tight", pad_inches=0.05)
