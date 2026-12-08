@@ -104,6 +104,7 @@ All tables below are generated directly from the unified `results/heldout_tables
 
 ## Additional Revision Experiments (`experiment_results/revision/`)
 
+- `common_yield_selector_*.csv` and `common_yield_dpp_only_*.csv`: Common-source, common-output-count comparisons using shared LOF-DPP and shared DPP-only. The files ending in `_paired_ci.csv` report source-level bootstrap intervals for paired differences.
 - `fair_pool_baselines_per_seed.csv`: Equal-pool (M=50) DiCoFlex & DiCE-Random + Split-A LOF-DPP comparison.
 - `selector_ablation_summary.csv` & `selector_ablation_per_seed.csv`: Non-LOF selectors (GMM-DPP, IF-DPP, kNN-DPP, DPP-only, Top-K, Random).
 - `disentanglement_probe_per_seed.csv` & `background_preservation_adult.csv`: Linear/MLP probes (z vs w) and Adult demographic drift.

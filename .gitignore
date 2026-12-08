@@ -137,6 +137,7 @@ test.py
 !/scripts/run_final_baselines.ps1
 !/scripts/run_final_main_ablations.ps1
 !/scripts/run_quickstart.ps1
+!/scripts/run_common_yield_selector_eval.py
 !/scripts/setup_environment.ps1
 !/scripts/summarize_multiseed_ablations.py
 

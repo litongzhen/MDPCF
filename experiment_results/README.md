@@ -153,4 +153,17 @@ CUDA 环境下可将 `-Gpu -1` 改为 `-Gpu 0`。该命令仅验证流程，使�
 
 CSV 中的空值及阅读表中的 `--` 表示指标未定义，不表示数值为零。均值、标准差应结合 `metric_counts.csv` 阅读；标准差采用样本标准差。
 
+## 共同查询与等量输出分析
+
+读入预处理数据和已有候选池，核对各方法及各种子的源样本 ID 和特征值。每个种子纳入三种方法均提供至少十个有效候选的查询，再用同一选择器各选十个。
+
+```powershell
+./scripts/run_final_main_ablations.ps1 -Python python -Variants csvae_transformer -ResultsRoot results/ablation_pool/runs -OutputDir results/ablation_pool -Resume
+python -m scripts.run_fair_pool_baselines
+python scripts/run_common_yield_selector_eval.py --selector lof-dpp
+python scripts/run_common_yield_selector_eval.py --selector dpp-only
+```
+
+第二条命令生成或复用 `results/rev_fair_pool/` 下的 DiCoFlex 和 DiCE-Random 候选。两种选择器的逐查询结果、逐 seed 汇总、总体汇总和配对区间分别以 `common_yield_selector_` 和 `common_yield_dpp_only_` 开头，保存在 `revision/`。配对区间先对同一源 ID 在可纳入的种子上取均值，再以源 ID 为单位做 bootstrap。
+
 修订稿使用上述描述性汇总。历史版本中的配对 Wilcoxon CSV 已撤下，因为旧脚本没有按源样本 ID 和种子进行匹配。
