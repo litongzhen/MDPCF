@@ -1,0 +1,3 @@
+condition,coverage_mean,coverage_std,valid_yield_mean,valid_yield_std,mean_valid_outputs_mean,mean_valid_outputs_std,lof_common_features_mean,lof_common_features_std
+with_duration,1.0,0.0,1.0,0.0,10.0,0.0,1.6368531584739685,0.12189570050698542
+without_duration,1.0,0.0,0.20666666666666664,0.05507570547286101,2.066666666666667,0.5507570547286103,1.6145811915397645,0.20931381246461828

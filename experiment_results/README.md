@@ -167,3 +167,14 @@ python scripts/run_common_yield_selector_eval.py --selector dpp-only
 第二条命令生成或复用 `results/rev_fair_pool/` 下的 DiCoFlex 和 DiCE-Random 候选。两种选择器的逐查询结果、逐 seed 汇总、总体汇总和配对区间分别以 `common_yield_selector_` 和 `common_yield_dpp_only_` 开头，保存在 `revision/`。配对区间先对同一源 ID 在可纳入的种子上取均值，再以源 ID 为单位做 bootstrap。
 
 修订稿使用上述描述性汇总。历史版本中的配对 Wilcoxon CSV 已撤下，因为旧脚本没有按源样本 ID 和种子进行匹配。
+
+## Bank 通话时长敏感性试验
+
+先预处理 Bank，并生成该数据集的标准 MDPCE 结果。第二条命令会生成并保存去掉 `duration` 的数据副本、重新训练分类器和 CSVAE、运行十个查询的反事实生成，最后汇总两组共同查询的结果。
+
+```powershell
+./scripts/run_final_main_ablations.ps1 -Python python -Datasets bank -Variants csvae_transformer -Resume
+./scripts/run_bank_duration_ablation.ps1 -Python python -Gpu 0
+```
+
+脚本使用 `results/final_main_ablation_3000/runs/bank/` 下的标准结果及对应的 seed 42 分类器。两组共享十个测试源样本，CSVAE 和生成种子为 42、43、44。`revision/bank_duration_3000_*.csv` 保存逐查询、逐种子及均值与样本标准差，`revision/bank_duration_classifier_metrics.csv` 保存整个测试集的分类器指标。覆盖率表示至少找到一个有效反事实的查询比例，有效产出率以每个查询请求的十个输出为分母。共同 LOF 参考只用两组共享的 15 个特征，作为描述性指标。

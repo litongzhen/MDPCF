@@ -241,6 +241,7 @@ def main():
         "- `disentanglement_probe_per_seed.csv` & `background_preservation_adult.csv`: Linear/MLP probes (z vs w) and Adult demographic drift.",
         "- `adult_constrained_per_seed.csv`: Actionability-constrained Adult MDPCE (`enforce_constraints=True`, 0.000 immutable violations).",
         "- `latent_scale_diagnostics.csv` & `gamma_alpha_sensitivity_probe.csv`: Adaptive scaling diagnostics and sensitivity sweep.",
+        "- `bank_duration_3000_*.csv` and `bank_duration_classifier_metrics.csv`: Matched ten-query Bank sensitivity pilot and classifier metrics with and without call duration.",
         "- `runtime_from_logs.csv` & `baseline_queue_runtimes.csv`: Wall-clock execution times per 100 test queries.",
     ]
     if (REV_OUT / "init_ablation_summary.csv").is_file():

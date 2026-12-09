@@ -138,6 +138,9 @@ test.py
 !/scripts/run_final_main_ablations.ps1
 !/scripts/run_quickstart.ps1
 !/scripts/run_common_yield_selector_eval.py
+!/scripts/prepare_bank_no_duration.py
+!/scripts/run_bank_duration_ablation.ps1
+!/scripts/summarize_bank_duration.py
 !/scripts/setup_environment.ps1
 !/scripts/summarize_multiseed_ablations.py
 

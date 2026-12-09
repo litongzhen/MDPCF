@@ -1,0 +1,7 @@
+condition,seed,coverage,valid_yield,mean_valid_outputs,lof_common_features
+with_duration,42,1.0,1.0,10.0,1.5333282947540283
+with_duration,43,1.0,1.0,10.0,1.6060291886329652
+with_duration,44,1.0,1.0,10.0,1.771201992034912
+without_duration,42,1.0,0.16999999999999998,1.7,1.669283390045166
+without_duration,43,1.0,0.18,1.8,1.383347713947296
+without_duration,44,1.0,0.26999999999999996,2.7,1.791112470626831
