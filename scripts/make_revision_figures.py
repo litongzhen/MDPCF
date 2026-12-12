@@ -243,9 +243,9 @@ def draw_figure1_pipeline():
 # FIGURE 3: CSVAE Training vs Generation Gradient Flow (R1 Other Comment #1)
 # =============================================================================
 def draw_figure3_csvae():
-    fig, ax = plt.subplots(figsize=(10.5, 4.3), dpi=300)
-    ax.set_xlim(0, 14.5)
-    ax.set_ylim(-0.2, 5.6)
+    fig, ax = plt.subplots(figsize=(10.5, 4.5), dpi=300)
+    ax.set_xlim(0, 14.55)
+    ax.set_ylim(-0.25, 5.95)
     ax.set_aspect("equal")
     ax.axis("off")
 
@@ -254,9 +254,9 @@ def draw_figure3_csvae():
              C_GRAY_BG, C_GRAY_EDGE, fontsize=7.5, linestyle="--", linewidth=1.3)
 
     # z branch (top)
-    draw_box(ax, 6.95, 4.15, 2.85, 1.05, "$z$: Source-Context Code\n$q_\\phi(z\\mid x)$; $p(z)=\\mathcal{N}(0,I)$\n[Fixed $z_0$ at Generation]",
+    draw_box(ax, 6.95, 4.10, 2.85, 1.05, "$z$: Source-Context Code\n$q_\\phi(z\\mid x)$; $p(z)=\\mathcal{N}(0,I)$\n[Fixed $z_0$ at Generation]",
              C_ORANGE_BG, C_ORANGE_EDGE, fontsize=7.6, linestyle="--", linewidth=1.3)
-    draw_box(ax, 6.95, 5.25, 2.85, 0.58, "Adversary $C_\\psi(z)$ via GRL\n$\\mathcal{L}_{\\mathrm{adv}}$ (Training Only)",
+    draw_box(ax, 6.95, 5.45, 2.85, 0.58, "Adversary $C_\\psi(z)$ via GRL\n$\\mathcal{L}_{\\mathrm{adv}}$ (Training Only)",
              C_LOSS_BG, C_LOSS_EDGE, fontsize=7.3)
 
     # w branch (bottom)
@@ -266,33 +266,35 @@ def draw_figure3_csvae():
     # Decoder & Outputs
     draw_box(ax, 10.65, 2.75, 2.35, 1.25, "Transformer Decoder\n$D_\\theta(z,w)$\n(Frozen at Generation)",
              C_PURPLE_BG, C_PURPLE_EDGE, fontsize=7.7, linestyle="--", linewidth=1.3)
-    draw_box(ax, 13.40, 3.45, 1.85, 0.85, "Output $\\hat{x}$ / $\\tilde{c}_i$\n$\\mathcal{L}_{\\mathrm{rec}}, \\mathcal{L}_{\\mathrm{input}}$",
+    draw_box(ax, 13.40, 3.55, 1.85, 0.85, "Output $\\hat{x}$ / $\\tilde{c}_i$\n$\\mathcal{L}_{\\mathrm{rec}}, \\mathcal{L}_{\\mathrm{input}}$",
              C_GREEN_BG, C_GREEN_EDGE, fontsize=7.6)
     draw_box(ax, 13.40, 1.85, 1.85, 0.85, "Classifier $B(\\tilde{c}_i)$\n$\\mathcal{L}_{\\mathrm{valid}}$ (Search)",
              C_GRAY_BG, C_GRAY_EDGE, fontsize=7.6, linestyle="--", linewidth=1.3)
 
-    # KL loss callouts
-    ax.text(6.95, 3.35, "$\\beta\\bar{K}_z$ (VAE Training)", ha="center", va="center", fontsize=7.1, color="#8A5A00")
-    ax.text(6.95, 0.52, "$\\beta\\lambda_w\\bar{K}_w$ (Training)  |  $\\mathcal{L}_{\\mathrm{div}}$ (Search)",
+    # KL and label callouts
+    ax.text(6.95, 3.25, "$\\beta\\bar{K}_z$ (VAE Training)", ha="center", va="center", fontsize=7.1, color="#8A5A00")
+    ax.text(6.95, 0.48, "$\\beta\\lambda_w\\bar{K}_w$ (Training)  |  $\\mathcal{L}_{\\mathrm{div}}$ (Search)",
             ha="center", va="center", fontsize=7.2, color="#1D4ED8", fontweight="bold")
+    ax.text(6.95, 2.48, "label $y$", ha="center", va="center", fontsize=7.2, color="#1D4ED8", fontweight="bold")
+    draw_arrow(ax, (6.95, 2.34), (6.95, 1.94), color="#1D4ED8", linewidth=1.2)
 
     # Forward arrows
     draw_arrow(ax, (1.75, 2.75), (2.23, 2.75))
-    draw_arrow(ax, (4.67, 3.05), (5.50, 4.15))
+    draw_arrow(ax, (4.67, 3.05), (5.50, 4.10))
     draw_arrow(ax, (4.67, 2.45), (5.50, 1.35))
-    draw_arrow(ax, (6.95, 4.70), (6.95, 4.95))
-    draw_arrow(ax, (6.95, 4.95), (6.95, 4.70), color=C_GRAD, linestyle="--", linewidth=1.2)
-    ax.text(7.16, 4.79, "GRL", fontsize=6.4, color=C_GRAD, fontweight="bold")
-    draw_arrow(ax, (8.40, 4.15), (9.45, 3.10), linestyle="--", color="#888888")
-    draw_arrow(ax, (8.40, 1.35), (9.45, 2.40))
-    ax.text(6.82, 2.28, "label $y$", ha="right", va="center", fontsize=7.0, color="#1D4ED8")
-    draw_arrow(ax, (11.85, 3.05), (12.45, 3.45))
-    draw_arrow(ax, (12.45, 2.95), (12.45, 2.30))
+    draw_arrow(ax, (6.68, 4.64), (6.68, 5.14))
+    draw_arrow(ax, (7.22, 5.14), (7.22, 4.64), color=C_GRAD, linestyle="--", linewidth=1.25)
+    ax.text(7.36, 4.89, "GRL", ha="left", va="center", fontsize=6.6, color=C_GRAD, fontweight="bold")
+    draw_arrow(ax, (8.40, 4.10), (9.45, 3.10), linestyle="--", color="#888888")
+    draw_arrow(ax, (8.40, 1.62), (9.45, 2.55))
+    draw_arrow(ax, (11.85, 3.08), (12.45, 3.55))
+    draw_arrow(ax, (13.18, 3.10), (13.18, 2.30))
 
-    # Backward search gradient flow (red dashed back to w only)
-    draw_arrow(ax, (12.45, 1.65), (11.75, 2.15), color=C_GRAD, linestyle="--", linewidth=1.3)
-    draw_arrow(ax, (9.45, 2.15), (8.40, 1.15), color=C_GRAD, linestyle="--", linewidth=1.45)
-    ax.text(8.90, 3.92, "$\\times$ No Grad", fontsize=6.8, color=C_GRAD, fontweight="bold")
+    # Backward search gradient flow (red dashed back through Output -> Decoder -> w only)
+    draw_arrow(ax, (13.62, 2.30), (13.62, 3.10), color=C_GRAD, linestyle="--", linewidth=1.3)
+    draw_arrow(ax, (12.45, 3.25), (11.85, 2.78), color=C_GRAD, linestyle="--", linewidth=1.3)
+    draw_arrow(ax, (9.45, 2.24), (8.40, 1.30), color=C_GRAD, linestyle="--", linewidth=1.45)
+    ax.text(8.92, 3.88, "$\\times$ No Grad", fontsize=6.8, color=C_GRAD, fontweight="bold")
 
     legend_elems = [
         Line2D([0], [0], color=C_FWD, lw=1.3, linestyle="-", marker=">", markersize=4.5, label="Forward Encoding / Decoding"),
