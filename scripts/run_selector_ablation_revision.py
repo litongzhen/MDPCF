@@ -59,8 +59,8 @@ def vectorized_gower_pair_and_orig(pool: pd.DataFrame, orig_row: pd.Series, feat
             dist_mat += np.abs(vals[:, None] - vals[None, :]) / denom
             prox_orig += np.abs(vals - oval) / denom
         elif feat in cat_cols:
-            vals = pool[feat].astype(str).to_numpy()
-            oval = str(orig_row[feat])
+            vals = pool[feat].to_numpy()
+            oval = orig_row[feat]
             dist_mat += (vals[:, None] != vals[None, :]).astype(float)
             prox_orig += (vals != oval).astype(float)
     return dist_mat / n_feat, prox_orig / n_feat
