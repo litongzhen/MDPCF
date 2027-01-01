@@ -22,20 +22,30 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from mdpcf.sample import (  # noqa: E402
+    attach_categorical_value_orders,
     encode_raw_features_for_black_box,
     select_diverse_counterfactual_subset,
 )
 from utils_train import preprocess  # noqa: E402
 
 
+def load_offline_reference(data_dir: Path):
+    """Return metadata, training features and labels in the sampler's feature order."""
+    info = json.loads((data_dir / "info.json").read_text(encoding="utf-8"))
+    options = dict(task_type=info["task_type"], num_encoding="minmax")
+    features, _, _, _, labels = preprocess(str(data_dir), cat_encoding="one-hot", **options)
+    if info["cat_col_idx"]:
+        # column_domain is not necessarily in the fitted encoder's order.
+        # Use the ordinal inverse just as the sampler does, not the one-hot inverse.
+        cat_inverse = preprocess(str(data_dir), inverse=True, **options)[5]
+        if cat_inverse is None:
+            raise ValueError(f"Missing categorical inverse for {data_dir}")
+        attach_categorical_value_orders(info, cat_inverse)
+    return info, features[0], labels[0]
+
+
 def split_lofs(dataset: str, seed: int = 0):
-    info = json.loads((REPO_ROOT / "data" / dataset / "info.json").read_text(encoding="utf-8"))
-    X = preprocess(
-        str(REPO_ROOT / "data" / dataset),
-        task_type=info["task_type"],
-        cat_encoding="one-hot",
-        num_encoding="minmax",
-    )[0][0]
+    info, X, _ = load_offline_reference(REPO_ROOT / "data" / dataset)
     rng = np.random.default_rng(seed)
     order = rng.permutation(len(X))
     half = len(order) // 2

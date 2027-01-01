@@ -1,4 +1,4 @@
-import sys, os, json
+import sys, os
 from pathlib import Path
 import pandas as pd
 import numpy as np
@@ -18,9 +18,8 @@ results = []
 
 for dataset in datasets:
     data_dir = repo_dir / 'data' / dataset
-    info = json.loads((data_dir / 'info.json').read_text(encoding='utf-8'))
     train_df = pd.read_csv(data_dir / 'train.csv')
-    _, lof_a, _ = split_lofs(dataset)
+    info, lof_a, _ = split_lofs(dataset)
 
     for seed in seeds:
         # 1. MDPCE (unified ablation_pool with Split-A LOF-DPP selection)

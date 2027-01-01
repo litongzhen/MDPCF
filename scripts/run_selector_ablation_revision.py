@@ -38,7 +38,7 @@ from mdpcf.sample import (
     fit_encoded_knn_selector,
     score_raw_candidates_with_knn,
 )
-from utils_train import preprocess
+from scripts.heldout_lof_eval import load_offline_reference
 
 DATASETS = ["adult", "bank", "default", "gmc", "lending-club"]
 TARGET_CLASS = {"adult": 1, "bank": 1, "default": 0, "gmc": 0, "lending-club": 1}
@@ -96,20 +96,8 @@ def fast_dpp_select(dist_mat, prox_orig, probs, plaus_scores, total_CFs=10, mode
 
 def fit_dataset_models(dataset: str, seed: int = 0):
     data_dir = REPO_ROOT / "data" / dataset
-    info = json.loads((data_dir / "info.json").read_text(encoding="utf-8"))
-    X_enc = preprocess(
-        str(data_dir),
-        task_type=info["task_type"],
-        cat_encoding="one-hot",
-        num_encoding="minmax",
-    )[0][0]
-    _, _, _, _, _, _, y = preprocess(
-        str(data_dir),
-        task_type=info["task_type"],
-        inverse=True,
-        num_encoding="minmax",
-    )
-    train_labels = np.asarray(y[0] if isinstance(y, tuple) else y)
+    info, X_enc, labels = load_offline_reference(data_dir)
+    train_labels = np.asarray(labels)
     if train_labels.ndim > 1:
         train_labels = train_labels.argmax(axis=1)
     train_labels = train_labels.reshape(-1)
